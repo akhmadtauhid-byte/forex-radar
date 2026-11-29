@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#06121f">
+<title>Ringkasan Sinyal Forex</title>
+<style>
+:root{--bg:#06121f;--bg2:#0b1d30;--card:#0f2540;--line:#1d3a5c;--ink:#e8f1fb;--ink2:#a9bdd3;--mut:#7d93ab;--acc:#2ec4ff;--acc2:#8fe0ff;--up:#34d399;--dn:#ff6b6b;--warn:#f5b942}
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(1200px 500px at 50% -10%,#0d2a47 0,var(--bg) 60%);color:var(--ink);font:15px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;min-height:100vh}
+.hero{padding:22px 16px 14px;text-align:center}
+.hero .tag{display:inline-block;font-size:11px;letter-spacing:.12em;color:var(--acc2);border:1px solid var(--line);border-radius:999px;padding:3px 10px;margin-bottom:8px}
+.hero h1{margin:0 0 6px;font-size:22px}
+.hero p{margin:0 auto;max-width:520px;color:var(--ink2);font-size:13.5px}
+.wrap{max-width:640px;margin:0 auto;padding:0 12px 40px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin:12px 0}
+.card.top{display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap}
+label{display:block;font-size:13px;color:var(--ink2);margin:8px 0}
+input{width:100%;margin-top:4px;padding:11px 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg2);color:var(--ink);font-size:15px}
+.pw{display:flex;gap:6px}.pw input{margin-top:4px}.pw button{margin-top:4px;border:1px solid var(--line);background:var(--bg2);color:var(--ink2);border-radius:10px;padding:0 10px;white-space:nowrap}
+.btn{width:100%;padding:12px;border:0;border-radius:10px;background:linear-gradient(180deg,#3ccbff,#1693d6);color:#04131f;font-weight:700;font-size:15px;margin-top:6px;cursor:pointer}
+.btn:disabled{opacity:.6}
+.wa{display:block;text-align:center;text-decoration:none;padding:11px;border-radius:10px;background:#25d366;color:#05210f;font-weight:700}
+.err{color:var(--dn);font-size:13px;min-height:18px;margin:8px 0 0}
+.sub{color:var(--ink2);font-size:13px}
+.disc{color:var(--mut);font-size:12.5px}
+.chip{display:inline-block;font-size:11.5px;border:1px solid var(--line);border-radius:999px;padding:2px 9px;color:var(--ink2)}
+.link{background:none;border:0;color:var(--acc2);font-size:13px;cursor:pointer;padding:0}
+.mkt{border-radius:12px;padding:10px 12px;margin:10px 0;font-size:13.5px;border:1px solid var(--line);background:var(--bg2)}
+.mkt b{color:var(--acc2)}
+.fresh{font-size:12px;color:var(--mut);margin:6px 2px}
+.tabs{display:flex;gap:6px;margin:10px 0}
+.tab{flex:1;padding:10px 6px;border:1px solid var(--line);background:var(--bg2);color:var(--ink2);border-radius:10px;font-weight:600;font-size:13.5px;cursor:pointer}
+.tab b{margin-left:5px;background:#12304f;border-radius:999px;padding:0 7px;font-size:12px}
+.tab.on{background:#12385c;color:var(--ink);border-color:var(--acc)}
+.pair{border-top:1px solid var(--line);padding:12px 0}
+.pair:first-child{border-top:0}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.sym{font-weight:800;font-size:17px}
+.px{font-weight:700;font-size:15px}
+.pill{display:inline-block;border-radius:999px;padding:2px 10px;font-weight:700;font-size:11.5px;white-space:nowrap}
+.p-pasang{background:#14683f;color:#fff}.p-ramai,.p-hati,.p-tutup{background:#8a5a14;color:#fff}.p-hindari{background:#8a2a2a;color:#fff}.p-tunggu{background:#25405f;color:#cfe0f2}
+.b-up{background:#0f3a2b;color:var(--up)}.b-dn{background:#3d1a1d;color:var(--dn)}.b-nt{background:#1f3550;color:var(--ink2)}
+.bias{display:inline-block;border-radius:6px;padding:1px 8px;font-size:12px;font-weight:600}
+.lv{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:10px 0}
+.lv div{background:var(--bg2);border:1px solid var(--line);border-radius:10px;padding:8px;font-size:12px;color:var(--mut)}
+.lv b{display:block;font-size:14.5px;color:var(--ink)}
+.up{color:var(--up)}.dn{color:var(--dn)}
+.note{font-size:12.5px;color:var(--ink2);margin:6px 0}
+.vd{border-radius:10px;padding:8px 10px;margin:8px 0;font-size:12.5px;border:1px solid var(--line);background:var(--bg2)}
+.vd.ok{border-color:#1f7a50;background:#0c2d20}.vd.wn{border-color:#8a5a14;background:#2a1f0d}.vd.bd{border-color:#8a2a2a;background:#2b1214}
+details.an summary{cursor:pointer;color:var(--acc2);font-size:13px;margin-top:6px}
+details.an .t{font-size:12.5px;color:var(--ink2);margin-top:6px;line-height:1.55}
+.spark{width:100%;height:42px;display:block;margin:6px 0 0}
+.tvl{font-size:12.5px;color:var(--acc2)}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.out{background:var(--bg2);border:1px solid var(--line);border-radius:10px;padding:10px;font-size:13px;margin-top:8px}
+.btnhit{margin-top:6px;padding:6px 12px;border:1px solid var(--line);border-radius:999px;background:var(--bg2);color:var(--acc2);font-size:12.5px;font-weight:600;cursor:pointer}
+details.card summary{cursor:pointer;font-weight:700}
+.pd h4{margin:12px 0 2px;font-size:13.5px;color:var(--acc2)}.pd p{margin:0;font-size:12.5px;color:var(--ink2)}
+.pay{font-size:13px;color:var(--ink2);white-space:pre-line}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<div class="hero"><div class="in"><span class="tag">FOREX · EMAS</span><h1>Ringkasan Sinyal Forex</h1><p>Simpulan analisa pasangan mata uang dan emas: arah, level penting, serta batas stop dan target, dari Forex Radar. Cocok untuk membantu keputusan di broker Anda.</p></div></div>
+<div class="wrap">
+
+  <div class="card" id="vMasuk">
+    <form id="fMasuk" autocomplete="on">
+      <label>Username<input id="mUser" type="text" autocomplete="username" autocapitalize="none" required></label>
+      <label>Kata sandi<span class="pw"><input id="mSandi" type="password" autocomplete="current-password" required><button type="button" id="bMata" aria-label="Lihat kata sandi">Lihat</button></span></label>
+      <button class="btn" id="bMasuk" type="submit">Masuk</button>
+      <p class="err" id="eMasuk" role="alert"></p>
+    </form>
+    <p class="disc" style="margin:14px 0 8px">Belum punya akun, atau masa aktif sudah habis?</p>
+    <a class="wa" id="waMasuk" href="#" target="_blank" rel="noopener">Hubungi admin via WhatsApp</a>
+    <div style="margin-top:14px"><b>Harga paket dan cara bayar</b><div id="bayar"><p class="sub">Memuat...</p></div></div>
+  </div>
+
+  <div class="card" id="vGanti" hidden>
+    <b>Buat kata sandi baru</b>
+    <p class="sub" style="margin:4px 0 10px">Sandi sementara dari admin harus diganti sebelum Anda bisa melihat ringkasan.</p>
+    <form id="fGanti" autocomplete="off">
+      <label>Kata sandi lama (sementara)<input id="gLama" type="password" autocomplete="current-password" required></label>
+      <label>Kata sandi baru (minimal 8 karakter)<input id="gBaru" type="password" autocomplete="new-password" minlength="8" required></label>
+      <label>Ulangi kata sandi baru<input id="gUlang" type="password" autocomplete="new-password" minlength="8" required></label>
+      <button class="btn" id="bGanti" type="submit">Simpan sandi baru</button>
+      <p class="err" id="eGanti" role="alert"></p>
+    </form>
+    <p style="margin:10px 0 0"><button class="link" id="bBatalGanti" type="button">Kembali</button></p>
+  </div>
+
+  <div id="vIsi" hidden>
+    <div class="card top" style="padding:10px 14px">
+      <div><span id="uNama" style="font-weight:600"></span> <span class="chip" id="uMasa"></span></div>
+      <div><button class="link" id="bMuat">Muat ulang</button> · <button class="link" id="bSandi">Ubah sandi</button> · <button class="link" id="bKeluar">Keluar</button></div>
+    </div>
+    <div class="mkt" id="pasar"></div>
+    <div class="fresh" id="fresh"></div>
+    <div class="tabs" id="tabs">
+      <button class="tab on" data-t="siap">Siap<b id="nSiap">0</b></button>
+      <button class="tab" data-t="pantau">Pantau<b id="nPantau">0</b></button>
+      <button class="tab" data-t="hindari">Hindari<b id="nHindari">0</b></button>
+    </div>
+    <p class="sub" id="tabInfo"></p>
+    <div class="card" id="daftar"></div>
+    <p class="err" id="eIsi" role="alert"></p>
+
+    <div class="card">
+      <b>Kalkulator lot</b>
+      <p class="sub" style="margin:4px 0 10px">Hitung ukuran lot agar rugi bila stop kena tetap sesuai batas risiko Anda. Perkiraan kasar, belum termasuk spread.</p>
+      <div class="g2">
+        <label>Saldo (USD)<input id="kSaldo" type="text" inputmode="decimal" placeholder="1000"></label>
+        <label>Risiko per transaksi (%)<input id="kRisk" type="text" inputmode="decimal" value="1"></label>
+        <label>Jarak stop (pip)<input id="kSl" type="text" inputmode="decimal" placeholder="isi dari kartu"></label>
+        <label>Nilai 1 pip per 1 lot (USD)<input id="kPip" type="text" inputmode="decimal" value="10"></label>
+      </div>
+      <div class="out" id="kOut">Isi saldo dan jarak stop, atau tekan "Hitung lot" pada kartu pasangan. Nilai pip kira-kira: EUR/USD, GBP/USD, AUD/USD = 10; USD/JPY = 6,7; USD/CAD = 7,4; USD/CHF = 11; XAU/USD = 10 (1 pip emas = pergerakan 0,1 dolar).</div>
+    </div>
+
+    <details class="card" id="panduan">
+      <summary>Cara membaca ringkasan ini</summary>
+      <div class="pd">
+        <h4>Siap, pantau, hindari</h4>
+        <p><b>Siap</b>: sinyal ada dan semua syarat terpenuhi (tren searah, tidak jenuh, rasio untung-rugi cukup, harga masih dekat titik masuk, pasar ramai). <b>Pantau</b>: ada sinyal tapi belum semua syarat terpenuhi, atau belum ada pola. <b>Hindari</b>: biaya spread terlalu besar dibanding gerak harga.</p>
+        <h4>Masuk, SL, TP</h4>
+        <p><b>Masuk</b> adalah harga acuan. <b>SL</b> (stop loss) adalah batas rugi. <b>TP</b> (target) adalah titik ambil untung. Cek harga Buy/Sell di broker Anda, geser angkanya mengikuti jarak pip, dan pasang SL serta TP bersamaan dengan order.</p>
+        <h4>Jam ramai</h4>
+        <p>Spread paling kecil dan gerak paling besar biasanya pada 20.00-24.00 WIB (London dan New York bersamaan). Jam 04.00-07.00 WIB cenderung sepi dan spread melebar.</p>
+        <h4>Data</h4>
+        <p>Dari penyedia data harga gratis, diperbarui sekitar tiap 15 menit, bukan harga persis di broker Anda. Pasar forex tutup akhir pekan (Sabtu sampai Senin pagi WIB).</p>
+        <h4>Penting</h4>
+        <p>Uji historis aturan ini belum terbukti untung. Gunakan untuk belajar dan latihan di akun demo dulu. Bukan saran investasi dan bukan jaminan untung. Forex berisiko tinggi, termasuk kehilangan seluruh modal.</p>
+      </div>
+    </details>
+    <div class="card"><b>Perpanjang atau tanya admin</b><div id="bayar2" style="margin-top:8px"></div><a class="wa" id="waUpg" href="#" target="_blank" rel="noopener" style="margin-top:10px">Hubungi admin via WhatsApp</a></div>
+  </div>
+
+  <p class="disc" style="text-align:center;margin-top:18px">Bukan saran investasi. Trading forex dan CFD berisiko tinggi, termasuk kehilangan seluruh modal.</p>
+</div>
+
+<script>
+const API_URL = "GANTI_DENGAN_URL_APPS_SCRIPT";
+const WA = '628811466979';
+const KUNCI = 'ringkasan_forex_token';
+const $ = s => document.querySelector(s);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
+const ribu = s => String(s).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+const RP = n => 'Rp' + ribu(Math.round(n || 0));
+const waLink = t => 'https://wa.me/' + WA + '?text=' + encodeURIComponent(t);
+const apiSiap = () => API_URL && API_URL.indexOf('GANTI_DENGAN') !== 0;
+let token = '', data = null, tab = 'siap', user = null, harga = {h3: 0, h7: 0, h30: 0}, infoBayar = '', timer = null;
+try { token = localStorage.getItem(KUNCI) || ''; } catch (e) {}
+
+async function api(a, body) {
+  if (!apiSiap()) throw new Error('API_URL di file ini belum diisi dengan URL Web App.');
+  let res;
+  try { res = await fetch(API_URL, {method: 'POST', headers: {'Content-Type': 'text/plain;charset=utf-8'}, body: JSON.stringify(Object.assign({a: a, tok: token}, body || {}))}); }
+  catch (e) { throw new Error('Tidak bisa menghubungi server. Periksa internet Anda.'); }
+  let j; try { j = await res.json(); } catch (e) { throw new Error('Jawaban server tidak terbaca. Coba lagi sebentar lagi.'); }
+  if (j && j.auth) { keluarLokal(j.err); throw new Error(j.err); }
+  if (j && j.ganti) { tampil('ganti'); throw new Error(j.err); }
+  if (!j.ok) throw new Error(j.err || 'Server menolak permintaan.');
+  return j;
+}
+function tampil(v) { $('#vMasuk').hidden = v !== 'masuk'; $('#vGanti').hidden = v !== 'ganti'; $('#vIsi').hidden = v !== 'isi'; }
+function simpanToken(t) { token = t; try { if (t) localStorage.setItem(KUNCI, t); else localStorage.removeItem(KUNCI); } catch (e) {} }
+function keluarLokal(pesan) { clearInterval(timer); simpanToken(''); data = null; user = null; tampil('masuk'); $('#eMasuk').textContent = pesan || ''; }
+
+function gambarHarga() {
+  const h = harga, baris = [[3, h.h3], [7, h.h7], [30, h.h30]].filter(x => x[1] > 0);
+  const html = (baris.length ? '<p class="sub" style="margin:6px 0">' + baris.map(x => x[0] + ' hari: <b>' + RP(x[1]) + '</b>').join(' · ') + '</p>' : '<p class="sub">Harga paket ditanyakan ke admin.</p>')
+    + (infoBayar ? '<div class="pay">' + esc(infoBayar) + '</div>' : '')
+    + '<p class="sub" style="margin:8px 0 0">Setelah membayar, kirim bukti bayar lewat WhatsApp dan sebutkan paket yang dipilih.</p>';
+  $('#bayar').innerHTML = html; $('#bayar2').innerHTML = html;
+}
+function isiWa() {
+  $('#waMasuk').href = waLink('Halo, saya ingin berlangganan Ringkasan Sinyal Forex.');
+  $('#waUpg').href = waLink('Halo, saya ingin memperpanjang Ringkasan Sinyal Forex' + (user && user.username ? ' (username: ' + user.username + ')' : '') + '.');
+}
+isiWa();
+if (apiSiap()) api('paket_info').then(j => { harga = j.harga; infoBayar = j.info || ''; gambarHarga(); }).catch(gambarHarga); else gambarHarga();
+
+/* ---------- tampilan data ---------- */
+const fp = (x, d) => x == null || isNaN(x) ? '-' : Number(x).toFixed(d);
+const TV = s => ({'XAU/USD': 'OANDA:XAUUSD'}[s] || 'FX:' + s.replace('/', ''));
+function spark(line, naik) {
+  if (!line || line.length < 3) return '';
+  const w = 300, h = 42, mn = Math.min.apply(null, line), mx = Math.max.apply(null, line), r = (mx - mn) || 1;
+  const pts = line.map((v, i) => (i / (line.length - 1) * w).toFixed(1) + ',' + (h - 3 - (v - mn) / r * (h - 6)).toFixed(1)).join(' ');
+  return '<svg class="spark" viewBox="0 0 ' + w + ' ' + h + '" preserveAspectRatio="none" aria-hidden="true"><polyline fill="none" stroke="' + (naik ? '#34d399' : '#ff6b6b') + '" stroke-width="1.8" points="' + pts + '"/></svg>';
+}
+function grup(r) { return r.v.k === 'pasang' ? 'siap' : (r.v.k === 'hindari' ? 'hindari' : 'pantau'); }
+function kartu(r) {
+  const sg = r.sig, buy = sg && sg.side === 1, d = r.dec;
+  const vc = r.v.k === 'pasang' ? 'ok' : (r.v.k === 'hindari' ? 'bd' : 'wn');
+  let h = '<div class="pair"><div class="row"><span class="sym">' + esc(r.sym) + '</span><span class="px">' + fp(r.price, d) + '</span></div>'
+    + '<div class="row" style="margin-top:4px"><span class="bias b-' + esc(r.bcls) + '">' + esc(r.bias) + '</span><span class="pill p-' + esc(r.v.k) + '">' + esc(r.v.t) + '</span></div>'
+    + '<div class="vd ' + (r.v.k === 'tunggu' ? '' : vc) + '">' + esc(r.v.d) + '</div>';
+  if (sg) {
+    h += '<div class="lv"><div>Masuk<b>' + fp(sg.entry, d) + '</b>' + (buy ? 'BELI' : 'JUAL') + '</div><div>Stop loss<b class="dn">' + fp(sg.sl, d) + '</b>' + fp(sg.slPips, 0) + ' pip</div><div>Target<b class="up">' + fp(sg.tp, d) + '</b>' + fp(sg.tpPips, 0) + ' pip</div></div>'
+      + '<button class="btnhit" data-lot="' + fp(sg.slPips, 1) + '" data-sym="' + esc(r.sym) + '">Hitung lot</button> ';
+  }
+  h += spark(r.line, r.dir >= 0);
+  h += '<details class="an"><summary>Lihat analisa</summary><div class="t">' + r.lines.map(x => '<div>' + esc(x) + '</div>').join('') + '</div></details>';
+  h += '<div style="margin-top:6px"><a class="tvl" target="_blank" rel="noopener" href="https://www.tradingview.com/chart/?symbol=' + encodeURIComponent(TV(r.sym)) + '">Buka grafik di TradingView</a></div></div>';
+  return h;
+}
+function menit(ms) { const m = Math.floor(ms / 60000); return m < 1 ? 'baru saja' : m < 60 ? m + ' menit lalu' : Math.floor(m / 60) + ' jam ' + (m % 60) + ' menit lalu'; }
+function gambar() {
+  if (!data) return;
+  const rows = data.rows || [], s = data.sesi || {};
+  const g = {siap: [], pantau: [], hindari: []};
+  rows.forEach(r => g[grup(r)].push(r));
+  $('#nSiap').textContent = g.siap.length; $('#nPantau').textContent = g.pantau.length; $('#nHindari').textContent = g.hindari.length;
+  $('#pasar').innerHTML = '<b>' + esc(data.kepala) + '</b>' + (data.simpulan ? '<div class="sub" style="margin-top:6px">' + esc(data.simpulan) + '</div>' : '')
+    + '<div class="sub" style="margin-top:6px">Pasar: <b>' + esc(s.tx) + '</b>. ' + esc(s.ket || '') + '</div>';
+  const umur = data.at ? data.now - data.at : null, lama = umur != null && umur > 30 * 60000 && !s.tutup;
+  $('#fresh').innerHTML = 'Data server: ' + (umur == null ? '-' : menit(umur)) + (lama ? ' <b style="color:var(--warn)">(mulai lama)</b>' : '') + ' · Dimuat ' + new Date().toLocaleTimeString('id-ID', {hour12: false, hour: '2-digit', minute: '2-digit'}) + ' · tampilan memperbarui otomatis tiap 1 menit';
+  const info = {siap: 'Pasangan dengan sinyal yang memenuhi semua syarat. Tetap cek harga di broker dan coba di akun demo dulu.', pantau: 'Ada sinyal tapi belum waktunya, atau belum ada pola. Menunggu juga keputusan yang benar.', hindari: 'Biaya spread terlalu besar dibanding gerak harga, hampir pasti merugi.'};
+  $('#tabInfo').textContent = info[tab];
+  const L = g[tab];
+  $('#daftar').innerHTML = L.length ? L.map(kartu).join('') : '<p class="sub" style="margin:0">' + (tab === 'siap' ? (s.tutup ? 'Pasar tutup. Tidak ada keputusan yang perlu diambil sekarang.' : 'Belum ada pasangan yang siap. Artinya tunggu, jangan paksa masuk.') : 'Tidak ada.') + '</p>';
+  const m = user && user.exp ? Math.max(0, Math.ceil((user.exp - Date.now()) / 86400000)) : null;
+  $('#uNama').textContent = user ? user.username : '';
+  $('#uMasa').textContent = m == null ? '' : (m <= 0 ? 'Masa aktif habis' : 'Aktif ' + m + ' hari lagi');
+}
+async function muat() {
+  $('#eIsi').textContent = '';
+  try {
+    const j = await api('ringkasan');
+    data = j; user = j.user; tampil('isi'); isiWa(); gambar();
+  } catch (e) { if (!$('#vIsi').hidden) $('#eIsi').textContent = e.message; }
+}
+function mulai() { tampil('isi'); muat(); clearInterval(timer); timer = setInterval(() => { if (!document.hidden && !$('#vIsi').hidden) muat(); }, 60000); }
+
+/* ---------- aksi ---------- */
+$('#fMasuk').addEventListener('submit', async ev => {
+  ev.preventDefault(); const b = $('#bMasuk'); b.disabled = true; $('#eMasuk').textContent = '';
+  try {
+    const j = await api('login', {u: $('#mUser').value.trim(), p: $('#mSandi').value});
+    simpanToken(j.tok); user = j.user; $('#mSandi').value = '';
+    if (j.user.must) { $('#gLama').value = ''; tampil('ganti'); } else mulai();
+  } catch (e) { $('#eMasuk').textContent = e.message; }
+  b.disabled = false;
+});
+$('#bMata').onclick = () => { const i = $('#mSandi'); i.type = i.type === 'password' ? 'text' : 'password'; $('#bMata').textContent = i.type === 'password' ? 'Lihat' : 'Sembunyi'; };
+$('#fGanti').addEventListener('submit', async ev => {
+  ev.preventDefault(); const e = $('#eGanti'); e.textContent = '';
+  if ($('#gBaru').value !== $('#gUlang').value) { e.textContent = 'Pengulangan kata sandi tidak sama.'; return; }
+  $('#bGanti').disabled = true;
+  try { await api('ganti_sandi', {lama: $('#gLama').value, baru: $('#gBaru').value}); ['gLama', 'gBaru', 'gUlang'].forEach(i => $('#' + i).value = ''); mulai(); }
+  catch (x) { if ($('#vGanti').hidden) tampil('ganti'); e.textContent = x.message; }
+  $('#bGanti').disabled = false;
+});
+$('#bBatalGanti').onclick = () => { if (data) tampil('isi'); else keluarLokal(); };
+$('#bSandi').onclick = () => { $('#eGanti').textContent = ''; tampil('ganti'); };
+$('#bMuat').onclick = muat;
+$('#bKeluar').onclick = async () => { try { await api('logout'); } catch (e) {} keluarLokal(); };
+$('#tabs').addEventListener('click', ev => { const b = ev.target.closest('.tab'); if (!b) return; tab = b.dataset.t; document.querySelectorAll('.tab').forEach(x => x.classList.toggle('on', x === b)); gambar(); });
+function hitungLot() {
+  const n = id => parseFloat(String($('#' + id).value).replace(',', '.')), s = n('kSaldo'), r = n('kRisk'), sl = n('kSl'), pv = n('kPip');
+  const o = $('#kOut');
+  if (!(s > 0 && r > 0 && sl > 0 && pv > 0)) { return; }
+  const risiko = s * r / 100, lot = risiko / (sl * pv);
+  o.innerHTML = 'Risiko maksimum: <b>$' + risiko.toFixed(2) + '</b>. Lot yang sesuai: <b>' + (lot < 0.01 ? '< 0,01' : lot.toFixed(2).replace('.', ',')) + '</b>.' + (lot < 0.01 ? '<br><span style="color:var(--warn)">Saldo terlalu kecil untuk lot minimum 0,01 dengan jarak stop ini. Risikonya akan melebihi batas Anda, sebaiknya jangan masuk.</span>' : '') + '<br><span class="sub">Bulatkan ke bawah sesuai lot yang tersedia di broker.</span>';
+}
+['kSaldo', 'kRisk', 'kSl', 'kPip'].forEach(id => $('#' + id).addEventListener('input', hitungLot));
+$('#daftar').addEventListener('click', ev => {
+  const b = ev.target.closest('[data-lot]'); if (!b) return;
+  $('#kSl').value = b.dataset.lot; const p = {'USD/JPY': 6.7, 'USD/CAD': 7.4, 'USD/CHF': 11, 'XAU/USD': 10}[b.dataset.sym]; $('#kPip').value = p || 10;
+  hitungLot(); $('#kSaldo').focus(); $('#kSaldo').scrollIntoView({behavior: 'smooth', block: 'center'});
+});
+if (token) mulai(); else tampil('masuk');
+</script>
+</body>
+</html>
