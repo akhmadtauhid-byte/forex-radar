@@ -137,7 +137,7 @@ footer{padding:14px;text-align:center;color:var(--mut);font-size:11px}
 <select id="btSym"></select>
 <label class="f">Jumlah candle (maks 5000)</label>
 <input id="btN" type="number" value="5000">
-<div class="bar" style="margin-top:12px"><button class="btn" id="btRun">Jalankan backtest</button><button class="btn alt" id="btCmp">Bandingkan otomatis</button></div>
+<div class="bar" style="margin-top:12px"><button class="btn" id="btRun">Jalankan backtest</button><button class="btn alt" id="btCmp">Bandingkan otomatis</button><button class="btn alt" id="btScalp">Uji scalping 5 menit</button></div>
 <div class="mut" id="btMsg" style="margin-bottom:8px"></div>
 <div class="note">Batas gratis Twelve Data adalah 8 permintaan per menit, jadi memuat banyak pasangan memakan waktu. "Bandingkan otomatis" menguji 3 timeframe dan 3 mode untuk semua pasangan dan memerlukan sekitar 3 menit.</div>
 <div id="btOut"></div>
@@ -168,7 +168,7 @@ footer{padding:14px;text-align:center;color:var(--mut);font-size:11px}
 
 <script>
 // ==CORE==
-const TFMIN={'15min':15,'1h':60,'4h':240};
+const TFMIN={'5min':5,'15min':15,'1h':60,'4h':240};
 const PAIRS={'EUR/USD':{pip:0.0001,spread:1.2},'GBP/USD':{pip:0.0001,spread:1.6},'USD/JPY':{pip:0.01,spread:1.3},'AUD/USD':{pip:0.0001,spread:1.5},'USD/CAD':{pip:0.0001,spread:1.8},'USD/CHF':{pip:0.0001,spread:1.8},'XAU/USD':{pip:0.1,spread:3},
 'NZD/USD':{pip:0.0001,spread:1.8},'EUR/GBP':{pip:0.0001,spread:1.5},'EUR/JPY':{pip:0.01,spread:1.8},'EUR/CHF':{pip:0.0001,spread:2},'EUR/AUD':{pip:0.0001,spread:2.5},'EUR/CAD':{pip:0.0001,spread:2.5},'EUR/NZD':{pip:0.0001,spread:3.5},
 'GBP/JPY':{pip:0.01,spread:2.5},'GBP/CHF':{pip:0.0001,spread:3},'GBP/AUD':{pip:0.0001,spread:3.5},'GBP/CAD':{pip:0.0001,spread:3.5},'GBP/NZD':{pip:0.0001,spread:4.5},
@@ -625,6 +625,50 @@ async function runCompare(){
   $('#btMsg').textContent='Selesai';$('#btRun').disabled=false;$('#btCmp').disabled=false;renderBadge();
 }
 
+
+// ---------- Uji scalping 5 menit (biaya nyata) ----------
+function ramai(t){const h=new Date(t).getUTCHours();return h>=13&&h<17}
+async function runScalp(){
+  const list=basePairs(),n=5000,modes=['pullback','momentum','donchian'];
+  ['btRun','btCmp','btScalp'].forEach(i=>{const e=$('#'+i);if(e)e.disabled=true});
+  const info=[];
+  for(let k=0;k<list.length;k++){
+    $('#btMsg').textContent='Memuat '+list[k]+' 5 menit ('+(k+1)+'/'+list.length+'), batas 8 permintaan per menit…';
+    try{await getHist(list[k],'5min',n)}catch(e){}
+  }
+  $('#btMsg').textContent='Menghitung…';
+  const rows=[];
+  modes.forEach(mode=>{
+    const c2=Object.assign({},cfg,{mode:mode,tf:'5min',maxBars:12});let all=[];
+    list.forEach(sym=>{
+      const cs=S.hist[sym+'|5min|'+n];if(!cs||cs.length<300)return;
+      const meta=pairMeta(sym,cfg),t70=cs[Math.floor(cs.length*0.7)].t,tr=backtest(cs,c2,meta);
+      tr.forEach(t=>{t.oos=t.t>=t70;t.rm=ramai(t.t)});all=all.concat(tr);
+    });
+    all.sort((a,b)=>a.t-b.t);
+    const a1=all,a2=all.filter(t=>t.rm);
+    const s1=stats(a1),o1=stats(a1.filter(t=>t.oos)),s2=stats(a2),o2=stats(a2.filter(t=>t.oos));
+    rows.push({mode:mode,s1:s1,o1:o1,p1:btPass(s1,o1),s2:s2,o2:o2,p2:btPass(s2,o2)});
+  });
+  list.forEach(sym=>{
+    const cs=S.hist[sym+'|5min|'+n];if(!cs||cs.length<300)return;
+    const meta=pairMeta(sym,cfg),ind=prepare(cs),a=ind.atr[cs.length-1];
+    if(!a)return;
+    const tpP=cfg.tpAtr*a/meta.pip,slP=cfg.slAtr*a/meta.pip,cost=meta.spread+cfg.slip;
+    info.push({sym:sym,tp:tpP,sl:slP,cost:cost,pc:cost/tpP*100,days:cs.length*5/1440});
+  });
+  const np=rows.filter(r=>r.p1||r.p2).length;
+  const msg=np?'Ada '+np+' mode yang lulus. Karena beberapa mode dan dua kelompok jam diuji sekaligus, sebagian bisa lulus karena kebetulan. Lanjutkan ke akun demo 100 transaksi, jangan langsung uang asli.':'Tidak ada mode yang lulus di data 5 menit setelah spread dan slip. Scalping dengan aturan ini belum terbukti untung, jadi jangan dijalankan dengan uang asli.';
+  const f=(x,y)=>`<td>${x.n}</td><td>${x.wr.toFixed(0)}%</td><td class="${cl(x.sum)}">${pct(x.sum,1)}</td><td>${x.pf.toFixed(2)}</td><td class="${cl(y.sum)}">${pct(y.sum,1)}</td>`;
+  $('#btOut').innerHTML=`<div class="note">Uji scalping: ${list.length} pasangan, hingga ${n} candle 5 menit per pasangan, target ${cfg.tpAtr}×ATR, stop ${cfg.slAtr}×ATR, keluar paksa setelah 12 candle (1 jam). Biaya spread dan slip sudah dihitung. "Akhir" = 30% data terakhir.</div>
+<div class="${np?'okb':'badb'}">${msg}</div>
+<div class="tw"><table><tr><th>Mode</th><th>Jam</th><th>Trx</th><th>Win</th><th>Bersih</th><th>PF</th><th>Akhir</th><th>Lulus</th></tr>${rows.map(r=>`<tr><td rowspan="2">${MODES[r.mode]}</td><td>Semua</td>${f(r.s1,r.o1)}<td>${r.p1?'✓':'✗'}</td></tr><tr><td>20-24 WIB</td>${f(r.s2,r.o2)}<td>${r.p2?'✓':'✗'}</td></tr>`).join('')}</table></div>
+<div class="note">Biaya dibanding target per pasangan (ATR 5 menit terakhir):</div>
+<div class="tw"><table><tr><th>Pasangan</th><th>Target</th><th>Stop</th><th>Biaya</th><th>% target</th></tr>${info.map(x=>`<tr><td>${x.sym}</td><td>${x.tp.toFixed(1)} pip</td><td>${x.sl.toFixed(1)} pip</td><td>${x.cost.toFixed(1)} pip</td><td class="${x.pc>25?'neg':''}">${x.pc.toFixed(0)}%</td></tr>`).join('')}</table></div>
+<div class="note">Kalau biaya lebih dari sekitar 25% target, win rate yang dibutuhkan untuk impas jadi terlalu tinggi. Data gratis dibatasi sekitar ${info.length?info[0].days.toFixed(0):'-'} hari perdagangan, jadi hasilnya perkiraan kasar. Jangan mengutak-atik setelan sampai hasil bagus.</div>`;
+  $('#btMsg').textContent='Selesai';
+  ['btRun','btCmp','btScalp'].forEach(i=>{const e=$('#'+i);if(e)e.disabled=false});
+}
 // ---------- Jurnal ----------
 function dur(ms){
   if(!(ms>=0))return '-';
@@ -893,10 +937,16 @@ function renderWatch(){
   el.innerHTML='<details class="wl"'+(open?' open':'')+'><summary>Watchlist ('+cur.length+'/'+WL_MAX+' pasangan)</summary>'
    +'<div class="note">Pasangan di sini dianalisa otomatis oleh server tiap jam. Tiap pasangan memakai sekitar 24 kredit per hari (batas gratis 800, dipakai bersama tab Pasar).</div>'
    +'<div class="chips">'+(cur.length?cur.map(x=>'<span class="chip">'+esc(x)+'<button data-wdel="'+esc(x)+'" aria-label="Hapus '+esc(x)+'">×</button></span>').join(''):'<span class="mut">Belum ada pasangan.</span>')+'</div>'
-   +(cur.length<WL_MAX&&free.length?'<div><select id="wlSel">'+free.map(x=>'<option>'+x+'</option>').join('')+'</select><button class="btn" id="wlAdd">Tambah</button></div>':(cur.length>=WL_MAX?'<div class="note">Sudah penuh ('+WL_MAX+'). Hapus satu untuk menambah.</div>':''))
+   +(cur.length<WL_MAX?(free.length?'<div><select id="wlSel">'+free.map(x=>'<option>'+x+'</option>').join('')+'</select><button class="btn" id="wlAdd">Tambah</button></div>':'')+'<div><input id="wlTxt" placeholder="Ketik manual, mis. EURSGD atau USD/MXN" maxlength="8" autocapitalize="characters" autocomplete="off" style="width:62%"><button class="btn alt" id="wlAddTxt">Tambah manual</button></div><div class="note">Ketik kode 6 huruf dari Finex (boleh tanpa garis miring). Kalau data pasangan itu tidak tersedia di Twelve Data, kartunya akan menampilkan galat dan Anda bisa menghapusnya.</div>':(cur.length>=WL_MAX?'<div class="note">Sudah penuh ('+WL_MAX+'). Hapus satu untuk menambah.</div>':''))
    +(S.wlMsg?'<div class="note">'+esc(S.wlMsg)+'</div>':'')
    +'</details>';
   const a=$('#wlAdd');if(a)a.onclick=()=>wlChange('add',$('#wlSel').value);
+  const t=$('#wlAddTxt');if(t)t.onclick=()=>{
+    let v=String($('#wlTxt').value||'').toUpperCase().replace(/[^A-Z\/]/g,'');
+    if(/^[A-Z]{6}$/.test(v))v=v.slice(0,3)+'/'+v.slice(3);
+    if(!/^[A-Z]{3}\/[A-Z]{3}$/.test(v)||v.slice(0,3)===v.slice(4)){S.wlMsg='Format salah. Contoh: EURSGD atau EUR/SGD.';renderWatch();return}
+    if(basePairs().indexOf(v)>=0){S.wlMsg=v+' sudah ada di watchlist.';renderWatch();return}
+    wlChange('add',v)};
   el.querySelectorAll('[data-wdel]').forEach(b=>{b.onclick=()=>wlChange('del',b.dataset.wdel)});
 }
 async function wlChange(kind,sym){
@@ -1082,7 +1132,7 @@ $('#mkBt').onclick=runMktBt;
 $('#btnSrv').onclick=scanServer;
 $('#auto').onchange=e=>setAuto(e.target.checked);
 $('#btRun').onclick=runBt;
-$('#btCmp').onclick=runCompare;
+$('#btCmp').onclick=runCompare;$('#btScalp').onclick=runScalp;
 $('#autoPaper').onchange=async e=>{try{await sendCfg({autoPaper:e.target.checked});S.err=''}catch(x){S.err=x.message;e.target.checked=!e.target.checked}renderAll()};
 $('#stSave').onclick=async()=>{
   const o=readForm();$('#stMsg').textContent='Menyimpan…';
