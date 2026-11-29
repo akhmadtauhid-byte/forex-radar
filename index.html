@@ -778,7 +778,7 @@ function alertNew(list){
 function renderLive(){
   const el=$('#live'),sb=$('#sigbar');if(!el||!sb)return;
   S.lastLoad=Date.now();
-  el.innerHTML='<span class="dot" id="liveDot"></span><span><b id="liveTxt">Sistem berjalan</b><br><span class="mut" id="liveAge"></span></span><label><input type="checkbox" id="notifChk" '+(notifOn()?'checked':'')+'> Bunyi &amp; notifikasi</label>';
+  el.innerHTML='<span class="dot" id="liveDot"></span><span><b id="liveTxt">Sistem berjalan</b><br><span class="mut" id="liveAge"></span></span><span id="liveSes" style="flex-basis:100%"></span><label><input type="checkbox" id="notifChk" '+(notifOn()?'checked':'')+'> Bunyi &amp; notifikasi</label>';
   const ck=$('#notifChk');if(ck)ck.onchange=()=>{try{localStorage.setItem(LSN,ck.checked?'1':'0')}catch(e){}
     if(ck.checked){beep();try{window.Notification&&Notification.permission==='default'&&Notification.requestPermission()}catch(e){}}};
   const L=[];
@@ -793,18 +793,59 @@ function renderLive(){
      +'<div class="g3"><div class="mut">Masuk<br><b>'+fp(x.sym,s.entry)+'</b></div><div class="mut">Batas rugi (SL)<br><b class="neg">'+fp(x.sym,s.sl)+'</b><br>'+s.slPips.toFixed(0)+' pip</div><div class="mut">Target (TP)<br><b class="pos">'+fp(x.sym,s.tp)+'</b><br>'+s.tpPips.toFixed(0)+' pip</div></div>'
      +'<div class="mut" style="margin-top:6px">Sinyal dari candle '+new Date(x.a.candleT).toLocaleTimeString('id-ID',{timeZone:'Asia/Jakarta',hour12:false,hour:'2-digit',minute:'2-digit'})+' WIB. Cocokkan dengan harga di Finex sebelum masuk.</div></div>';
   }).join(''):'<div class="note">Belum ada sinyal beli atau jual saat ini. Artinya tunggu.</div>';
-  alertNew(fresh);
+  S.akt=aktifInfo();alertNew(fresh);
   tickLive();
+}
+
+
+function aktifInfo(){
+  const out=[];
+  pairs().forEach(sym=>{
+    const d=S.data[sym];if(!d||!d.candles||d.candles.length<30)return;
+    const cs=d.candles.slice(0,-1),r=cs.map(c=>c.h-c.l),n=r.length,last=r[n-1],av=r.slice(n-21,n-1).reduce((a,b)=>a+b,0)/20;
+    if(!(av>0))return;
+    out.push({sym:sym,x:last/av});
+  });
+  const hi=out.filter(o=>o.x>=1.4);
+  return{n:out.length,hi:hi.sort((a,b)=>b.x-a.x),ramai:out.length>0&&hi.length>=Math.max(2,Math.ceil(out.length*0.4))};
+}
+function ramaiNotify(si,ak){
+  const jam=new Date().toISOString().slice(0,13),key=jam+'|'+(ak.ramai?'d':'')+(si.lv>=2?'s':'');
+  const now=(ak.ramai||si.lv>=2)?1:0;
+  if(S.ramaiPrev===undefined){S.ramaiPrev=now;S.ramaiKey=key;return}
+  if(now&&!S.ramaiPrev&&S.ramaiKey!==key){
+    S.ramaiKey=key;
+    if(notifOn()){beep();try{navigator.vibrate&&navigator.vibrate([150,80,150])}catch(e){}
+      try{if(window.Notification&&Notification.permission==='granted')new Notification('Pasar mulai ramai',{body:(ak.ramai?ak.hi.length+' pasangan bergerak lebih besar dari biasanya. ':'')+si.tx+'. Cek Forex Radar.'})}catch(e){}}
+  }
+  S.ramaiPrev=now;
+}
+function sesiInfo(d){
+  const w=d.getUTCDay(),h=d.getUTCHours()+d.getUTCMinutes()/60;
+  if((w===6)||(w===5&&h>=22)||(w===0&&h<22))return{lv:0,tx:'Pasar tutup (akhir pekan)',ket:'Buka lagi Senin sekitar 05.00 WIB.'};
+  if(h>=13&&h<17)return{lv:3,tx:'SANGAT RAMAI',ket:'London dan New York buka bersamaan (20.00-24.00 WIB). Gerak harga paling besar dan spread paling kecil. Juga paling banyak berita.'};
+  if(h>=8&&h<13)return{lv:2,tx:'RAMAI',ket:'Sesi London (15.00-20.00 WIB). Volume tinggi, tren biasanya lebih jelas.'};
+  if(h>=17&&h<21)return{lv:2,tx:'RAMAI, mulai melemah',ket:'Sesi New York sendirian (24.00-04.00 WIB). Volume turun menjelang tutup.'};
+  if(h>=0&&h<8)return{lv:1,tx:'SEDANG',ket:'Sesi Tokyo/Sydney (07.00-15.00 WIB). Gerak lebih tenang, pasangan yen dan AUD lebih aktif.'};
+  return{lv:0.5,tx:'SEPI',ket:'Pergantian hari (sekitar 04.00-07.00 WIB). Spread melebar, gerakan tidak teratur. Sebaiknya hindari.'};
+}
+function aktTxt(){
+  const ak=S.akt;if(!ak||!ak.n)return'<span class="mut">Keaktifan dari data: belum ada data.</span>';
+  return 'Keaktifan dari data: <b style="color:'+(ak.ramai?'#3ddc84':'#f5b942')+'">'+(ak.ramai?'RAMAI':'biasa/tenang')+'</b> <span class="mut">('+ak.hi.length+' dari '+ak.n+' pasangan bergerak lebih dari 1,4x rata-rata'+(ak.hi.length?': '+ak.hi.slice(0,4).map(o=>o.sym+' '+o.x.toFixed(1)+'x').join(', '):'')+')</span>';
 }
 function tickLive(){
   const d=$('#liveDot'),t=$('#liveTxt'),a=$('#liveAge');if(!d||!t||!a)return;
   const age=S.scanAt?Date.now()-S.scanAt:null,pg=S.lastLoad?Math.round((Date.now()-S.lastLoad)/1000):0;
   let cls='dot',tx='Sistem berjalan';
+  const n=new Date(),dw=n.getUTCDay(),hr=n.getUTCHours(),weekend=(dw===6)||(dw===5&&hr>=22)||(dw===0&&hr<22);
   if(S.err){cls='dot red';tx='Ada masalah koneksi'}
+  else if(weekend){cls='dot amb';tx='Pasar forex tutup, sistem siaga (buka lagi Senin sekitar pukul 05.00 WIB)'}
   else if(age!=null&&age>25*60000){cls='dot amb';tx='Data server mulai lama'}
   d.className=cls;t.textContent=tx;
   const nx=age!=null?Math.max(0,Math.ceil((15*60000-age)/60000)):null;
-  a.textContent='Server memindai '+(age==null?'-':agoTxt(age))+(nx!=null&&age<=15*60000?', berikutnya sekitar '+nx+' menit':'')+'. Halaman diperbarui '+pg+' detik lalu.';
+  const ss=$('#liveSes');if(ss){const si=sesiInfo(new Date());try{if(S.akt)ramaiNotify(si,S.akt)}catch(e){}const col=si.lv>=3?'#3ddc84':(si.lv>=2?'#9fe3b6':(si.lv===1?'#f5b942':'#ff9a9a'));
+    ss.innerHTML='Pasar sekarang: <b style="color:'+col+'">'+si.tx+'</b><br><span class="mut">'+si.ket+'</span><br>'+aktTxt()+'<br><span class="mut">Jam paling ramai: 20.00-24.00 WIB (jadwal musim dingin, di musim panas bergeser 1 jam lebih awal).</span>'}
+  a.textContent='Server memindai terakhir '+(age==null?'-':agoTxt(age))+(!weekend&&nx!=null&&age<=15*60000?', berikutnya sekitar '+nx+' menit':'')+(weekend?'. Tidak ada pemindaian saat pasar tutup.':'')+' Halaman diperbarui '+(pg<60?pg+' detik':Math.floor(pg/60)+' menit')+' lalu.';
 }
 setInterval(tickLive,1000);
 function fillBtSym(){
