@@ -78,6 +78,18 @@ footer{padding:14px;text-align:center;color:var(--mut);font-size:11px}
 .wl summary{cursor:pointer;font-weight:700}
 .wl .chips .chip button{background:none;border:0;color:#ff8a8a;font-size:14px;padding:0 0 0 6px;cursor:pointer}
 .wl select{background:#0b121a;color:#e8eef5;border:1px solid #223244;border-radius:8px;padding:8px;margin:6px 6px 0 0}
+
+.live{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:12px;margin:8px 0;padding:8px 10px;border:1px solid var(--line);border-radius:10px}
+.dot{width:10px;height:10px;border-radius:50%;background:#3ddc84;animation:pulse 1.6s infinite;flex:none}
+.dot.amb{background:#f5b942;animation:none}.dot.red{background:#ff5c5c;animation:none}
+@keyframes pulse{0%{box-shadow:0 0 0 0 rgba(61,220,132,.7)}70%{box-shadow:0 0 0 9px rgba(61,220,132,0)}100%{box-shadow:0 0 0 0 rgba(61,220,132,0)}}
+.sigb{border-radius:12px;padding:10px;margin:8px 0;font-size:13px;border:2px solid}
+.sigb.buy{border-color:#1f6b3d;background:#0f2a1a}.sigb.sell{border-color:#6b2020;background:#2a1212}
+.sigb.new{animation:flash .9s 5}
+@keyframes flash{50%{filter:brightness(1.9)}}
+.sigb .big{font-size:15px;font-weight:700}
+.sigb .g3{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:6px}
+.live label{display:flex;gap:4px;align-items:center;margin-left:auto}
 </style>
 </head>
 <body>
@@ -100,6 +112,7 @@ footer{padding:14px;text-align:center;color:var(--mut);font-size:11px}
 <span class="mut" id="last"></span>
 </div>
 <div class="warn">Forex dan emas biasanya diperdagangkan dengan leverage, sehingga rugi bisa lebih besar dari modal setoran. Sistem ini alat bantu analisa, bukan jaminan untung. Pemindaian dan alarm Telegram berjalan di server tiap 15 menit; halaman ini hanya menampilkan hasilnya.</div>
+<div id="live"></div><div id="sigbar"></div>
 <div id="errBar"></div>
 <div id="cfgBar"></div>
 <div id="watch"></div>
@@ -533,7 +546,7 @@ function renderQuick(){
   el.innerHTML=h;
 }
 function renderCards(){renderQuick();$('#cards').innerHTML=pairs().map(card).join('')||'<div class="note">Belum ada pasangan. Isi di Setelan.</div>'}
-function renderAll(){renderBadge();renderWatch();renderCards();renderStat();renderJr();$('#errBar').innerHTML=S.err?'<div class="badb">'+esc(S.err)+'</div>':''}
+function renderAll(){renderBadge();renderWatch();renderCards();renderStat();renderJr();try{renderLive()}catch(e){}$('#errBar').innerHTML=S.err?'<div class="badb">'+esc(S.err)+'</div>':''}
 
 // ---------- Backtest ----------
 function drawLine(cv,ys){
@@ -749,6 +762,51 @@ function renderStat(){
   const t=S.scanAt?new Date(S.scanAt).toLocaleTimeString('id-ID',{timeZone:'Asia/Jakarta',hour12:false,hour:'2-digit',minute:'2-digit'}):'-';
   el.innerHTML=(S.err?'<span class="neg">ada masalah</span>':'server '+t)+'<br>Kredit '+(S.credits==null?'-':S.credits)+'/800';
 }
+
+// ---------- Status berjalan & pemberitahuan sinyal ----------
+const LSN='forexradar.notif.v1',LSS='forexradar.seen.v1';
+S.seen={};try{S.seen=JSON.parse(localStorage.getItem(LSS)||'{}')}catch(e){}
+function notifOn(){try{return localStorage.getItem(LSN)==='1'}catch(e){return false}}
+function agoTxt(ms){const m=Math.floor(ms/60000);return m<1?'baru saja':(m<60?m+' menit lalu':Math.floor(m/60)+' jam '+(m%60)+' menit lalu')}
+function beep(){try{const A=window.AudioContext||window.webkitAudioContext;if(!A)return;const c=new A(),o=c.createOscillator(),g=c.createGain();o.connect(g);g.connect(c.destination);o.frequency.value=880;g.gain.value=0.15;o.start();o.stop(c.currentTime+0.25);setTimeout(()=>{try{c.close()}catch(e){}},600)}catch(e){}}
+function alertNew(list){
+  if(!notifOn()||!list.length)return;
+  beep();try{navigator.vibrate&&navigator.vibrate([200,100,200])}catch(e){}
+  const x=list[0],txt=(x.s.side===1?'BELI ':'JUAL ')+x.sym+' masuk '+fp(x.sym,x.s.entry)+', SL '+fp(x.sym,x.s.sl)+', TP '+fp(x.sym,x.s.tp);
+  try{if(window.Notification&&Notification.permission==='granted')new Notification('Sinyal Forex Radar',{body:txt+(list.length>1?' (+'+(list.length-1)+' lagi)':'')})}catch(e){}
+}
+function renderLive(){
+  const el=$('#live'),sb=$('#sigbar');if(!el||!sb)return;
+  S.lastLoad=Date.now();
+  el.innerHTML='<span class="dot" id="liveDot"></span><span><b id="liveTxt">Sistem berjalan</b><br><span class="mut" id="liveAge"></span></span><label><input type="checkbox" id="notifChk" '+(notifOn()?'checked':'')+'> Bunyi &amp; notifikasi</label>';
+  const ck=$('#notifChk');if(ck)ck.onchange=()=>{try{localStorage.setItem(LSN,ck.checked?'1':'0')}catch(e){}
+    if(ck.checked){beep();try{window.Notification&&Notification.permission==='default'&&Notification.requestPermission()}catch(e){}}};
+  const L=[];
+  pairs().forEach(sym=>{const a=S.an[sym];if(a&&a.sig&&a.sig.ok){const c=quickChecks(sym,a);L.push({sym,a,s:a.sig,f:c.filter(x=>!x.ok).length})}});
+  const fresh=[];
+  L.forEach(x=>{const k=x.sym+'|'+x.a.candleT+'|'+x.s.side;x.k=k;if(!S.seen[k]){S.seen[k]=Date.now();x.isNew=true;if(S.seenInit)fresh.push(x)}});
+  S.seenInit=true;
+  try{const ks=Object.keys(S.seen);if(ks.length>60){ks.sort((a,b)=>S.seen[a]-S.seen[b]).slice(0,ks.length-60).forEach(k=>delete S.seen[k])}localStorage.setItem(LSS,JSON.stringify(S.seen))}catch(e){}
+  sb.innerHTML=L.length?L.map(x=>{
+    const buy=x.s.side===1,s=x.s;
+    return '<div class="sigb '+(buy?'buy':'sell')+(x.isNew&&S.seenInit&&fresh.indexOf(x)>=0?' new':'')+'"><div class="big">🔔 '+(buy?'BELI ':'JUAL ')+x.sym+(x.f?' (hati-hati, '+x.f+' catatan)':' (siap)')+'</div>'
+     +'<div class="g3"><div class="mut">Masuk<br><b>'+fp(x.sym,s.entry)+'</b></div><div class="mut">Batas rugi (SL)<br><b class="neg">'+fp(x.sym,s.sl)+'</b><br>'+s.slPips.toFixed(0)+' pip</div><div class="mut">Target (TP)<br><b class="pos">'+fp(x.sym,s.tp)+'</b><br>'+s.tpPips.toFixed(0)+' pip</div></div>'
+     +'<div class="mut" style="margin-top:6px">Sinyal dari candle '+new Date(x.a.candleT).toLocaleTimeString('id-ID',{timeZone:'Asia/Jakarta',hour12:false,hour:'2-digit',minute:'2-digit'})+' WIB. Cocokkan dengan harga di Finex sebelum masuk.</div></div>';
+  }).join(''):'<div class="note">Belum ada sinyal beli atau jual saat ini. Artinya tunggu.</div>';
+  alertNew(fresh);
+  tickLive();
+}
+function tickLive(){
+  const d=$('#liveDot'),t=$('#liveTxt'),a=$('#liveAge');if(!d||!t||!a)return;
+  const age=S.scanAt?Date.now()-S.scanAt:null,pg=S.lastLoad?Math.round((Date.now()-S.lastLoad)/1000):0;
+  let cls='dot',tx='Sistem berjalan';
+  if(S.err){cls='dot red';tx='Ada masalah koneksi'}
+  else if(age!=null&&age>25*60000){cls='dot amb';tx='Data server mulai lama'}
+  d.className=cls;t.textContent=tx;
+  const nx=age!=null?Math.max(0,Math.ceil((15*60000-age)/60000)):null;
+  a.textContent='Server memindai '+(age==null?'-':agoTxt(age))+(nx!=null&&age<=15*60000?', berikutnya sekitar '+nx+' menit':'')+'. Halaman diperbarui '+pg+' detik lalu.';
+}
+setInterval(tickLive,1000);
 function fillBtSym(){
   const el=$('#btSym'),v=el.value;
   el.innerHTML='<option value="ALL">Semua pasangan</option>'+basePairs().map(s=>'<option>'+s+'</option>').join('');
