@@ -90,6 +90,7 @@ footer{padding:14px;text-align:center;color:var(--mut);font-size:11px}
 .sigb .big{font-size:15px;font-weight:700}
 .sigb .g3{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:6px}
 .live label{display:flex;gap:4px;align-items:center;margin-left:auto}
+.rk{background:#101923;border:1px solid #2a4a66;border-radius:12px;padding:10px;margin:10px 0}.rk h3{margin:0 0 6px}.rk table{width:100%;border-collapse:collapse;font-size:12px}.rk td{padding:5px 4px;border-top:1px solid #223244;vertical-align:top}.rk .pill{display:inline-block;border-radius:999px;padding:2px 8px;font-weight:700;font-size:11px;white-space:nowrap}.rk .p-pasang{background:#1f6b3d;color:#fff}.rk .p-ramai,.rk .p-hati,.rk .p-tutup{background:#8a5a14;color:#fff}.rk .p-hindari{background:#8a2a2a;color:#fff}.rk .p-tunggu{background:#2a3948;color:#cbd6e0}.rk details{margin-top:8px}.rk summary{cursor:pointer;font-weight:700}.rk ol{margin:6px 0 0 18px;padding:0;font-size:12px}
 </style>
 </head>
 <body>
@@ -112,7 +113,7 @@ footer{padding:14px;text-align:center;color:var(--mut);font-size:11px}
 <span class="mut" id="last"></span>
 </div>
 <div class="warn">Forex dan emas biasanya diperdagangkan dengan leverage, sehingga rugi bisa lebih besar dari modal setoran. Sistem ini alat bantu analisa, bukan jaminan untung. Pemindaian dan alarm Telegram berjalan di server tiap 15 menit; halaman ini hanya menampilkan hasilnya.</div>
-<div id="live"></div><div id="sigbar"></div>
+<div id="ringkas"></div><div id="live"></div><div id="sigbar"></div>
 <div id="errBar"></div>
 <div id="cfgBar"></div>
 <div id="watch"></div>
@@ -174,6 +175,7 @@ footer{padding:14px;text-align:center;color:var(--mut);font-size:11px}
 <div class="bar" style="margin-top:14px"><button class="btn" id="stSave">Simpan</button><button class="btn alt" id="stKey">Tes data server</button><button class="btn alt" id="stTg">Tes Telegram</button></div>
 <div class="mut" id="stMsg"></div>
 <div class="note">Spread dalam pip dan ukuran pip bawaan hanyalah perkiraan. Isi spread sesuai akun Finex Anda (lihat di MetaTrader 5, kolom spread), misalnya <code>EUR/USD=1.0, XAU/USD=2.5</code>. Untuk emas, 1 pip dihitung 0,10 dolar. Biaya swap (bunga menginap) tidak dihitung.</div>
+<div id="akunBox"></div>
 </section>
 
 </main>
@@ -353,7 +355,7 @@ const FIELDS=[
 ['cooldown','Jeda alarm per pasangan (menit)','num'],
 ['balance','Modal akun (USD)','num'],
 ['risk','Risiko per transaksi (% modal)','num'],
-['autoTop','Pasangan teratas otomatis dari tab Pasar (0-3)','num'],
+['autoTop','Pasangan teratas otomatis dari tab Pasar (0-5)','num'],
 ['digest','Kirim ringkasan pasar harian ke Telegram','sel',[['on','Ya'],['off','Tidak']]],
 ['moveAlert','Alert Telegram saat ada gerak besar (tab Pasar)','sel',[['on','Ya'],['off','Tidak']]],
 ['moveAtr','Ambang gerak alert, kelipatan rata-rata gerak harian (0.3-3)','num'],
@@ -462,18 +464,21 @@ function miniChart(sym,o,opt){
     +'<div class="mcap">Candle '+tfn+' ('+N+' terakhir). Oranye = EMA 21, biru = EMA 50. '+(o?'Area merah = risiko, hijau = target. Segitiga = candle sinyal.':'')+'</div>';
 }
 
-function verdict(sym,a){
-  const si=sesiInfo(new Date()),sg=a.sig,ok=sg&&sg.ok;
-  const mk=(c,t,d)=>'<div class="'+c+'" style="margin:8px 0"><b>'+t+'</b><br><span style="font-size:12px">'+d+'</span></div>';
-  if(si.lv===0&&si.tx.indexOf('tutup')>=0)return mk('warn','PASAR TUTUP','Tidak ada yang bisa dilakukan sekarang. Pantau lagi saat pasar buka.');
+function vdata(sym,a){
+  const si=sesiInfo(new Date()),sg=a.sig,ok=sg&&sg.ok,dir=sg?(sg.side===1?'beli':'jual'):'';
+  if(si.lv===0&&si.tx.indexOf('tutup')>=0)return{k:'tutup',o:5,c:'warn',t:'PASAR TUTUP',d:'Tidak ada yang bisa dilakukan sekarang. Pantau lagi saat pasar buka.'};
   if(ok){
     const f=quickChecks(sym,a).filter(x=>!x.ok);
-    if(a.cost>0.25*a.atrPct)return mk('badb','HINDARI','Ada sinyal, tapi biaya spread terlalu besar dibanding gerak harga.');
-    if(f.length)return mk('warn','TUNGGU / HATI-HATI','Ada sinyal '+(sg.side===1?'beli':'jual')+', tapi '+f.length+' syarat belum terpenuhi: '+f.map(x=>x.bad).join('; ')+'.');
-    if(si.lv<=1)return mk('warn','TUNGGU JAM RAMAI','Sinyal '+(sg.side===1?'beli':'jual')+' siap, tapi pasar sedang '+si.tx.toLowerCase()+'. Lebih baik tunggu sesi London/New York.');
-    return mk('okb','PASANG SEKARANG ('+(sg.side===1?'BELI':'JUAL')+')','Syarat terpenuhi. Cek dulu harga Buy/Sell di Finex, pasang SL dan TP, dan coba di akun demo.');
+    if(a.cost>0.25*a.atrPct)return{k:'hindari',o:4,c:'badb',t:'HINDARI',d:'Ada sinyal, tapi biaya spread terlalu besar dibanding gerak harga.'};
+    if(f.length)return{k:'hati',o:2,c:'warn',t:'TUNGGU / HATI-HATI',d:'Ada sinyal '+dir+', tapi '+f.length+' syarat belum terpenuhi: '+f.map(x=>x.bad).join('; ')+'.'};
+    if(si.lv<=1)return{k:'ramai',o:1,c:'warn',t:'TUNGGU JAM RAMAI',d:'Sinyal '+dir+' siap, tapi pasar sedang '+si.tx.toLowerCase()+'. Lebih baik tunggu sesi London/New York.'};
+    return{k:'pasang',o:0,c:'okb',t:'PASANG SEKARANG ('+dir.toUpperCase()+')',d:'Syarat terpenuhi. Cek dulu harga Buy/Sell di Finex, pasang SL dan TP, dan coba di akun demo.'};
   }
-  return mk('card','TUNGGU',sg&&sg.reject?'Belum ada sinyal: '+esc(sg.reject)+'.':'Belum ada pola masuk.');
+  return{k:'tunggu',o:3,c:'card',t:'TUNGGU',d:sg&&sg.reject?'Belum ada sinyal: '+sg.reject+'.':'Belum ada pola masuk.'};
+}
+function verdict(sym,a){
+  const v=vdata(sym,a);
+  return '<div class="'+v.c+'" style="margin:8px 0"><b>'+v.t+'</b><br><span style="font-size:12px">'+esc(v.d)+'</span></div>';
 }
 function card(sym){
   const d=S.data[sym],a=S.an[sym];
@@ -561,7 +566,7 @@ function renderQuick(){
   el.innerHTML=h;
 }
 function renderCards(){renderQuick();$('#cards').innerHTML=pairs().map(card).join('')||'<div class="note">Belum ada pasangan. Isi di Setelan.</div>'}
-function renderAll(){renderBadge();renderWatch();renderCards();renderStat();renderJr();try{renderLive()}catch(e){}$('#errBar').innerHTML=S.err?'<div class="badb">'+esc(S.err)+'</div>':''}
+function renderAll(){renderBadge();renderWatch();renderCards();renderStat();renderJr();try{renderLive()}catch(e){}try{renderRingkas()}catch(e){}$('#errBar').innerHTML=S.err?'<div class="badb">'+esc(S.err)+'</div>':''}
 
 // ---------- Backtest ----------
 function drawLine(cv,ys){
@@ -863,6 +868,116 @@ function tickLive(){
   a.textContent='Server memindai terakhir '+(age==null?'-':agoTxt(age))+(!weekend&&nx!=null&&age<=15*60000?', berikutnya sekitar '+nx+' menit':'')+(weekend?'. Tidak ada pemindaian saat pasar tutup.':'')+' Halaman diperbarui '+(pg<60?pg+' detik':Math.floor(pg/60)+' menit')+' lalu.';
 }
 setInterval(tickLive,1000);
+
+
+function analisaOf(sym,a){
+  const pip=a.meta.pip,P=a.price,f=x=>fp(sym,x),tf=[{lb:(cfg.tf==='15min'?'15 mnt':(cfg.tf==='4h'?'4 jam':'1 jam')),t:a.tBase}].concat(a.htf.map(x=>({lb:x.lb,t:x.t})));
+  const nm=t=>t===1?'naik':(t===-1?'turun':'datar');
+  const up=tf.filter(x=>x.t===1).length,dn=tf.filter(x=>x.t===-1).length;
+  const dir=a.bias>=1?1:(a.bias<=-1?-1:0);
+  let tren='Tren: '+tf.map(x=>x.lb+' '+nm(x.t)).join(', ')+'. ';
+  tren+=up&&dn?'Arah antar timeframe berbeda, sinyalnya campuran.':(up===tf.length?'Semua timeframe naik.':(dn===tf.length?'Semua timeframe turun.':(up||dn?'Sebagian searah '+(up?'naik':'turun')+', sisanya datar.':'Semua timeframe datar, pasar mendatar.')));
+  let mom='RSI '+a.rsi.toFixed(0)+': '+(a.rsi<30?'jenuh jual, rawan pantulan naik, jangan mengejar jual.':(a.rsi>70?'jenuh beli, rawan koreksi turun, jangan mengejar beli.':(a.rsi<45?'condong lemah.':(a.rsi>55?'condong kuat.':'netral.'))));
+  let rs=a.sr&&a.sr.res,sp=a.sr&&a.sr.sup;
+  if(a.piv){const lv=[a.piv.R2,a.piv.R1,a.piv.P,a.piv.S1,a.piv.S2].filter(x=>x>0);
+    if(!rs){const u=lv.filter(x=>x>P).sort((x,y)=>x-y);if(u.length)rs=u[0]}
+    if(!sp){const d=lv.filter(x=>x<P).sort((x,y)=>y-x);if(d.length)sp=d[0]}}
+  let lv='Level terdekat: '+(sp?'support '+f(sp)+' ('+Math.round((P-sp)/pip)+' pip di bawah)':'support belum jelas')+', '+(rs?'resistance '+f(rs)+' ('+Math.round((rs-P)/pip)+' pip di atas).':'resistance belum jelas.');
+  let sk;
+  if(dir===-1)sk='Skenario: condong turun. '+(rs?'Selama harga tertahan di bawah '+f(rs)+', turun masih lebih mungkin.':'')+(sp?' Bila '+f(sp)+' jebol, penurunan bisa berlanjut.':'')+(rs?' Bila harga menembus naik di atas '+f(rs)+', pandangan turun melemah.':'');
+  else if(dir===1)sk='Skenario: condong naik. '+(sp?'Selama harga bertahan di atas '+f(sp)+', naik masih lebih mungkin.':'')+(rs?' Bila '+f(rs)+' tertembus, kenaikan bisa berlanjut.':'')+(sp?' Bila harga turun menembus '+f(sp)+', pandangan naik melemah.':'');
+  else sk='Skenario: belum ada arah jelas. Tunggu harga menembus '+(rs?f(rs):'resistance')+' (naik) atau '+(sp?f(sp):'support')+' (turun) sebelum mengambil keputusan.';
+  const vol='Gerak rata-rata '+a.atrPips.toFixed(0)+' pip per candle'+(a.cost>0.25*a.atrPct?' (kecil dibanding biaya spread, kurang menarik).':'.');
+  return{dir:dir,lines:[tren,mom,lv,sk,vol]};
+}
+function pasarSimpulan(rows){
+  const n=rows.length;if(!n)return'';
+  let up=0,dn=0,nt=0,jenuh=0;
+  rows.forEach(r=>{const d=r.an.dir;if(d===1)up++;else if(d===-1)dn++;else nt++;if(r.a.rsi<30||r.a.rsi>70)jenuh++});
+  let t='Dari '+n+' pasangan: '+up+' condong naik, '+dn+' condong turun, '+nt+' netral. ';
+  if(up>=n*0.6)t+='Arah pasar cenderung naik secara umum.';
+  else if(dn>=n*0.6)t+='Arah pasar cenderung turun secara umum.';
+  else t+='Arah pasar campuran, tidak ada tema yang dominan.';
+  if(jenuh)t+=' '+jenuh+' pasangan sedang jenuh (RSI ekstrem), waspadai pantulan.';
+  return t;
+}
+function ringkasTxt(rows,si){
+  const w=new Date().toLocaleString('id-ID',{timeZone:'Asia/Jakarta',hour12:false,day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'});
+  let t='RINGKASAN ANALISA FOREX RADAR - '+w+' WIB\nPasar: '+si.tx+'\n'+pasarSimpulan(rows)+'\n';
+  rows.forEach(r=>{const a=r.a,sg=a.sig;t+='\n'+r.sym+' ('+a.biasLb[0]+'): '+r.v.t+(r.v.k==='pasang'||r.v.k==='hati'||r.v.k==='ramai'||r.v.k==='hindari'?'\n  Masuk '+fp(r.sym,sg.entry)+' | SL '+fp(r.sym,sg.sl)+' ('+sg.slPips.toFixed(0)+' pip) | TP '+fp(r.sym,sg.tp)+' ('+sg.tpPips.toFixed(0)+' pip)':'')});
+  return t+'\n\nBukan saran investasi. Cek harga di broker, pasang SL, coba di akun demo.';
+}
+function renderRingkas(){
+  const el=$('#ringkas');if(!el)return;
+  const si=sesiInfo(new Date()),rows=[];
+  pairs().forEach(sym=>{const a=S.an[sym];if(a)rows.push({sym,a,v:vdata(sym,a),an:analisaOf(sym,a)})});
+  rows.sort((x,y)=>x.v.o-y.v.o);
+  const n=k=>rows.filter(r=>r.v.k===k).length,pasang=rows.filter(r=>r.v.k==='pasang'),wait=n('hati')+n('ramai');
+  let head;
+  if(!rows.length)head='Data belum ada. Tekan Perbarui.';
+  else if(si.lv===0&&si.tx.indexOf('tutup')>=0)head='Pasar tutup. Tidak ada keputusan yang perlu diambil sekarang.';
+  else if(pasang.length)head='<b>'+pasang.length+' pasangan siap</b>: '+pasang.map(r=>r.sym+' '+(r.a.sig.side===1?'BELI':'JUAL')).join(', ')+'.'+(wait?' '+wait+' lagi perlu ditunggu atau hati-hati.':'');
+  else if(wait)head='Belum ada yang siap. '+wait+' pasangan punya sinyal tapi belum memenuhi syarat. <b>Tunggu.</b>';
+  else head='Belum ada sinyal di semua pasangan. <b>Tunggu, jangan paksa masuk.</b>';
+  const open=el.querySelector('details.how')?el.querySelector('details.how').open:false;
+  el.innerHTML='<div class="rk"><h3>Ringkasan analisa pasar</h3>'
+   +(rows.length?'<div style="margin-bottom:6px">'+esc(pasarSimpulan(rows))+'</div>':'')
+   +'<div style="margin-bottom:6px"><b>Keputusan:</b> '+head+'</div>'
+   +'<div class="mut" style="margin-bottom:6px">Pasar: <b>'+si.tx+'</b></div>'
+   +rows.map(r=>{const sg=r.a.sig,has=sg&&sg.ok&&r.v.k!=='tutup',buy=sg&&sg.side===1;
+     return '<details class="pr" style="border-top:1px solid #223244;padding:6px 0"><summary style="cursor:pointer"><b>'+r.sym+'</b> <span class="badge '+r.a.biasLb[1]+'">'+r.a.biasLb[0]+'</span> <span class="pill p-'+r.v.k+'">'+esc(r.v.t.replace(/ \(.*/,''))+'</span></summary>'
+      +'<div style="font-size:12px;margin-top:6px;line-height:1.5">'+r.an.lines.map(x=>'<div>'+esc(x)+'</div>').join('')
+      +(has?'<div style="margin-top:4px"><b class="'+(buy?'pos':'neg')+'">'+(buy?'BELI':'JUAL')+'</b> · Masuk '+fp(r.sym,sg.entry)+' · SL '+fp(r.sym,sg.sl)+' · TP '+fp(r.sym,sg.tp)+'</div>':'')+'</div></details>'}).join('')
+   +'<div class="acts" style="margin-top:8px"><button class="btn alt" id="ringCopy">Salin ringkasan</button></div>'
+   +'<details class="how"'+(open?' open':'')+'><summary>Cara memakai (untuk pengguna baru)</summary><ol>'
+   +'<li>Lihat tulisan di atas: apakah ada pasangan yang <b>siap</b>. Kalau tidak ada, berarti tunggu.</li>'
+   +'<li>Hanya pertimbangkan label <b>PASANG SEKARANG</b>. Label kuning berarti tunggu, merah berarti hindari.</li>'
+   +'<li>Buka pasangan itu di broker Anda. Bandingkan harganya dengan angka <b>Masuk</b>. Kalau sudah jauh, lewati.</li>'
+   +'<li>Pasang <b>Stop loss (SL)</b> dan <b>Target (TP)</b> bersamaan dengan order. Jangan pernah masuk tanpa SL.</li>'
+   +'<li>Pakai lot kecil sehingga rugi kena SL tidak lebih dari 1-2% saldo.</li>'
+   +'<li>Coba dulu di akun demo, dan catat hasilnya di tab Jurnal.</li></ol>'
+   +'<div class="mut" style="margin-top:6px"><b>Istilah:</b> SL = batas rugi. TP = target untung. Pip = satuan gerak harga terkecil. Lot = ukuran transaksi. Spread = selisih harga beli dan jual (biaya).</div></details>'
+   +'<div class="mut" style="margin-top:8px">Sistem ini alat bantu analisa, bukan saran investasi dan bukan jaminan untung. Forex berisiko tinggi, termasuk kehilangan seluruh modal.</div></div>';
+  const b=$('#ringCopy');if(b)b.onclick=async()=>{const v=ringkasTxt(rows,si);let ok=false;try{await navigator.clipboard.writeText(v);ok=true}catch(e){}
+    if(!ok){try{const t=document.createElement('textarea');t.value=v;t.style.position='fixed';t.style.opacity='0';document.body.appendChild(t);t.select();ok=document.execCommand('copy');t.remove()}catch(e){}}
+    b.textContent=ok?'Tersalin, tinggal tempel':'Gagal menyalin';setTimeout(()=>{b.textContent='Salin ringkasan'},2500)};
+}
+
+// ---------- Admin: akun Ringkasan (pelanggan) ----------
+S.rk={items:[],harga:{h3:0,h7:0,h30:0,info:''},msg:'',open:false,pw:null};
+function rkTgl(ms){return ms?new Date(ms).toLocaleDateString('id-ID',{timeZone:'Asia/Jakarta',day:'2-digit',month:'short',year:'numeric'}):'-'}
+function renderAkun(){
+  const el=$('#akunBox');if(!el)return;
+  const r=S.rk,rows=r.items.map(x=>'<tr><td><b>'+esc(x.username)+'</b></td><td>'+(x.aktif?'<span class="pos">aktif</span>':'<span class="neg">habis</span>')+'<br><span class="mut">s/d '+rkTgl(x.exp)+'</span></td><td><button class="btn alt" data-rk="ext" data-u="'+esc(x.username)+'">+hari</button> <button class="btn alt" data-rk="reset" data-u="'+esc(x.username)+'">Reset sandi</button> <button class="btn alt" data-rk="kick" data-u="'+esc(x.username)+'">Keluarkan</button> <button class="btn alt" data-rk="del" data-u="'+esc(x.username)+'">Hapus</button></td></tr>').join('');
+  el.innerHTML='<details class="wl" id="akunDet"'+(r.open?' open':'')+'><summary>Akun Ringkasan pelanggan ('+r.items.length+')</summary>'
+   +'<div class="note">Pelanggan membuka <b>ringkasan.html</b> (halaman terpisah) dengan username dan sandi dari sini. Satu akun hanya bisa dipakai di satu perangkat. Sandi sementara tampil sekali, kirim ke pelanggan lewat WhatsApp.</div>'
+   +(r.pw?'<div class="okb"><b>Akun siap.</b> Username: <b>'+esc(r.pw.u)+'</b><br>Sandi sementara: <b>'+esc(r.pw.pw)+'</b> '+(r.pw.days?'(aktif '+r.pw.days+' hari)':'')+'<br><button class="btn alt" id="rkCopy">Salin pesan untuk pelanggan</button></div>':'')
+   +'<div class="bar"><input id="rkU" placeholder="username baru (huruf kecil/angka)" maxlength="20" autocapitalize="none" style="width:46%"> <input id="rkD" type="number" placeholder="hari" value="7" style="width:20%"> <button class="btn" id="rkAdd">Buat akun</button></div>'
+   +(r.msg?'<div class="note">'+esc(r.msg)+'</div>':'')
+   +(rows?'<div class="tw"><table><tr><th>Akun</th><th>Masa aktif</th><th>Aksi</th></tr>'+rows+'</table></div>':'<div class="mut">Belum ada akun.</div>')
+   +'<div style="margin-top:10px"><b>Harga paket (Rp)</b><div class="bar"><input id="rkH3" type="number" value="'+r.harga.h3+'" style="width:28%" aria-label="3 hari"> <input id="rkH7" type="number" value="'+r.harga.h7+'" style="width:28%" aria-label="7 hari"> <input id="rkH30" type="number" value="'+r.harga.h30+'" style="width:28%" aria-label="30 hari"></div><div class="mut">Urutan: 3 hari, 7 hari, 30 hari.</div>'
+   +'<textarea id="rkInfo" rows="3" placeholder="Cara bayar (rekening, DANA, QRIS)" style="width:100%">'+esc(r.harga.info||'')+'</textarea><button class="btn alt" id="rkHarga">Simpan harga dan cara bayar</button></div></details>';
+  const D=$('#akunDet');if(D)D.ontoggle=()=>{S.rk.open=D.open;if(D.open&&!S.rk.loaded)rkLoad()};
+}
+async function rkLoad(){
+  try{const j=await api('rk_list');S.rk.items=j.items;S.rk.harga=j.harga;S.rk.loaded=true;S.rk.msg=''}catch(e){S.rk.msg='Gagal memuat: '+e.message}
+  renderAkun();
+}
+async function rkDo(a,p,ok){
+  try{const j=await api(a,p);if(ok)ok(j);await rkLoad()}catch(e){S.rk.msg='Gagal: '+e.message;renderAkun()}
+}
+document.addEventListener('click',ev=>{
+  const t=ev.target.closest&&ev.target.closest('#akunBox button');if(!t)return;
+  if(t.id==='rkAdd'){S.rk.pw=null;rkDo('rk_add',{u:$('#rkU').value,days:$('#rkD').value},j=>{S.rk.pw={u:j.u,pw:j.pw,days:j.days};S.rk.open=true})}
+  else if(t.id==='rkHarga'){rkDo('rk_harga',{h3:$('#rkH3').value,h7:$('#rkH7').value,h30:$('#rkH30').value,info:$('#rkInfo').value},()=>{S.rk.msg='Harga tersimpan.'})}
+  else if(t.id==='rkCopy'){const p=S.rk.pw,u=location.href.replace(/[^\/]*$/,'')+'ringkasan.html',txt='Akun Ringkasan Sinyal Forex\nAlamat: '+u+'\nUsername: '+p.u+'\nSandi sementara: '+p.pw+'\nSaat pertama masuk, Anda diminta membuat sandi baru. Satu akun hanya untuk satu perangkat.\nBukan saran investasi.';
+    (navigator.clipboard?navigator.clipboard.writeText(txt):Promise.reject()).then(()=>{t.textContent='Tersalin'}).catch(()=>{t.textContent='Gagal menyalin'})}
+  else if(t.dataset.rk==='ext'){const d=prompt('Tambah berapa hari untuk '+t.dataset.u+'?','30');if(d)rkDo('rk_ext',{u:t.dataset.u,days:d},()=>{S.rk.msg='Masa aktif diperpanjang.'})}
+  else if(t.dataset.rk==='reset'){if(confirm('Reset sandi '+t.dataset.u+'? Sandi lama tidak berlaku.'))rkDo('rk_reset',{u:t.dataset.u},j=>{S.rk.pw={u:j.u,pw:j.pw,days:0}})}
+  else if(t.dataset.rk==='kick'){if(confirm('Keluarkan '+t.dataset.u+' dari perangkatnya?'))rkDo('rk_kick',{u:t.dataset.u},()=>{S.rk.msg='Sesi dihentikan.'})}
+  else if(t.dataset.rk==='del'){if(confirm('Hapus akun '+t.dataset.u+' permanen?'))rkDo('rk_del',{u:t.dataset.u},()=>{S.rk.msg='Akun dihapus.'})}
+});
+try{renderAkun()}catch(e){}
 function fillBtSym(){
   const el=$('#btSym'),v=el.value;
   el.innerHTML='<option value="ALL">Semua pasangan</option>'+basePairs().map(s=>'<option>'+s+'</option>').join('');
