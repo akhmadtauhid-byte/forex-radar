@@ -461,6 +461,20 @@ function miniChart(sym,o,opt){
   return '<svg class="mch" viewBox="0 0 '+W+' '+H+'" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Grafik mini candle dengan EMA dan level">'+g+'</svg>'+zb
     +'<div class="mcap">Candle '+tfn+' ('+N+' terakhir). Oranye = EMA 21, biru = EMA 50. '+(o?'Area merah = risiko, hijau = target. Segitiga = candle sinyal.':'')+'</div>';
 }
+
+function verdict(sym,a){
+  const si=sesiInfo(new Date()),sg=a.sig,ok=sg&&sg.ok;
+  const mk=(c,t,d)=>'<div class="'+c+'" style="margin:8px 0"><b>'+t+'</b><br><span style="font-size:12px">'+d+'</span></div>';
+  if(si.lv===0&&si.tx.indexOf('tutup')>=0)return mk('warn','PASAR TUTUP','Tidak ada yang bisa dilakukan sekarang. Pantau lagi saat pasar buka.');
+  if(ok){
+    const f=quickChecks(sym,a).filter(x=>!x.ok);
+    if(a.cost>0.25*a.atrPct)return mk('badb','HINDARI','Ada sinyal, tapi biaya spread terlalu besar dibanding gerak harga.');
+    if(f.length)return mk('warn','TUNGGU / HATI-HATI','Ada sinyal '+(sg.side===1?'beli':'jual')+', tapi '+f.length+' syarat belum terpenuhi: '+f.map(x=>x.bad).join('; ')+'.');
+    if(si.lv<=1)return mk('warn','TUNGGU JAM RAMAI','Sinyal '+(sg.side===1?'beli':'jual')+' siap, tapi pasar sedang '+si.tx.toLowerCase()+'. Lebih baik tunggu sesi London/New York.');
+    return mk('okb','PASANG SEKARANG ('+(sg.side===1?'BELI':'JUAL')+')','Syarat terpenuhi. Cek dulu harga Buy/Sell di Finex, pasang SL dan TP, dan coba di akun demo.');
+  }
+  return mk('card','TUNGGU',sg&&sg.reject?'Belum ada sinyal: '+esc(sg.reject)+'.':'Belum ada pola masuk.');
+}
 function card(sym){
   const d=S.data[sym],a=S.an[sym];
   if(!d)return`<div class="card"><b>${sym}</b> <span class="mut">belum dimuat</span></div>`;
@@ -474,6 +488,7 @@ function card(sym){
   return`<div class="card ${cls}">
 <div class="row"><span class="sym">${sym}</span><span class="badge ${a.biasLb[1]}">${a.biasLb[0]}</span></div>
 <div class="row" style="margin-top:4px"><span style="font-size:16px;font-weight:600">${fp(sym,a.price)}</span><span class="mut" style="font-size:12px">${a.src}</span></div>
+${verdict(sym,a)}
 <div class="chips">${S.extra.indexOf(sym)>=0?'<span class="chip up">Pilihan otomatis dari tab Pasar</span>':''}${trendChip(cfg.tf==='15min'?'15m':cfg.tf,a.tBase)}${a.htf.map(x=>trendChip(x.lb,x.t)).join('')}<span class="chip">RSI ${a.rsi.toFixed(0)}</span><span class="chip">ATR ${a.atrPips.toFixed(0)} pip</span></div>
 ${pv?`<div class="lv"><span>R2 <b>${fp(sym,pv.R2)}</b></span><span>R1 <b>${fp(sym,pv.R1)}</b></span><span>Pivot <b>${fp(sym,pv.P)}</b></span><span>S1 <b>${fp(sym,pv.S1)}</b></span><span>S2 <b>${fp(sym,pv.S2)}</b></span><span>${a.sr.res?'Resistance dekat <b>'+fp(sym,a.sr.res)+'</b>':'&nbsp;'}</span><span>${a.sr.sup?'Support dekat <b>'+fp(sym,a.sr.sup)+'</b>':'&nbsp;'}</span></div>`:''}
 ${fb?`<div class="chips"><span class="chip">Fibonacci (${fb.up?'ayunan naik':'ayunan turun'})</span>${fb.levels.map(x=>`<span class="chip">${(x.r*100).toFixed(1)}% ${fp(sym,x.v)}</span>`).join('')}</div>`:''}
