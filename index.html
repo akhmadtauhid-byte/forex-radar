@@ -387,7 +387,9 @@ function outlookOf(p,bias,res,sup,price){
   if(an&&an.vd==='ada')score+=an.z>0?1:-1;
   const dir=score>=2?1:(score<=-2?-1:0);
   const conf=dir!==0&&an&&an.vd==='ada'&&(an.z>0?1:-1)===dir?'sedang':'rendah';
-  return{dir,conf,hi4:price+a4,lo4:price-a4,hi12:price+a12,lo12:price-a12,res:res||null,sup:sup||null,price};
+  const hi12=price+a12,lo12=price-a12,hi4=price+a4,lo4=price-a4;
+  const tu=res&&res>price&&res<=hi12?Math.max(hi4,res):hi4,td=sup&&sup<price&&sup>=lo12?Math.min(lo4,sup):lo4;
+  return{dir,conf,hi4,lo4,hi12,lo12,tu,td,res:res||null,sup:sup||null,price};
 }
 function outlookText(o,pip,dec){
   if(!o||!(pip>0))return[];
@@ -490,7 +492,7 @@ function miniChart(sym,o,opt){
   let hi=-Infinity,lo=Infinity;
   cs.forEach(x=>{if(x.h>hi)hi=x.h;if(x.l<lo)lo=x.l});
   if(o)[o.entry,o.sl,o.tp].forEach(v=>{if(v>hi)hi=v;if(v<lo)lo=v});
-  if(pj){const lc=cs[N-1].c,s12=coneAt(pj.sig,12);if(lc+s12>hi)hi=lc+s12;if(lc-s12<lo)lo=lc-s12}
+  if(pj){const lc=cs[N-1].c,s12=coneAt(pj.sig,12);if(lc+s12>hi)hi=lc+s12;if(lc-s12<lo)lo=lc-s12;if(opt.ol&&opt.ol.tu!=null){if(opt.ol.tu>hi)hi=opt.ol.tu;if(opt.ol.td<lo)lo=opt.ol.td}}
   const pad=(hi-lo)*0.06||1e-4;hi+=pad;lo-=pad;
   const W=320,H=200,L=4,R=76,T=6,B=6,pw=W-L-R,ph=H-T-B;
   const X=i=>L+(i+0.5)*pw/NT,Y=v=>T+(hi-v)/(hi-lo)*ph,bw=Math.max(1.5,pw/NT*0.62),f=v=>fp(sym,v);
@@ -508,6 +510,20 @@ function miniChart(sym,o,opt){
     g+='<polygon points="'+up.concat(dn).join(' ')+'" fill="#5aa9ff" opacity="0.14" stroke="#5aa9ff" stroke-opacity="0.5" stroke-dasharray="3 3"/>'
       +'<text x="'+(X(N-1+FS)-2).toFixed(1)+'" y="'+(Y(lc+coneAt(pj.sig,12))-3).toFixed(1)+'" font-size="9" fill="#9cc4ff" text-anchor="end">Atas 12j '+f(lc+coneAt(pj.sig,12))+'</text>'
       +'<text x="'+(X(N-1+FS)-2).toFixed(1)+'" y="'+(Y(lc-coneAt(pj.sig,12))+10).toFixed(1)+'" font-size="9" fill="#9cc4ff" text-anchor="end">Bawah 12j '+f(lc-coneAt(pj.sig,12))+'</text>';
+    if(opt.ol&&opt.ol.tu!=null){
+      const gh=(T,col,op,off)=>{
+        let prev=lc,s='';
+        for(let j=1;j<=FS;j++){
+          const v=lc+(T-lc)*Math.min(1,(j*12/FS)/4),w=Math.max(Math.abs(v-prev)*0.35,(hi-lo)*0.004),xx=X(N-1+j)+off,yo=Y(prev),yc=Y(v);
+          s+='<line x1="'+xx.toFixed(1)+'" y1="'+Y(Math.max(prev,v)+w).toFixed(1)+'" x2="'+xx.toFixed(1)+'" y2="'+Y(Math.min(prev,v)-w).toFixed(1)+'" stroke="'+col+'" stroke-width="1"/>'
+            +'<rect x="'+(xx-bw*0.2).toFixed(1)+'" y="'+Math.min(yo,yc).toFixed(1)+'" width="'+(bw*0.4).toFixed(1)+'" height="'+Math.max(1,Math.abs(yc-yo)).toFixed(1)+'" fill="'+col+'"/>';
+          prev=v;
+        }
+        return'<g opacity="'+op+'">'+s+'</g>';
+      };
+      const d0=opt.ol.dir;
+      g+=gh(opt.ol.tu,'#3ccf7a',d0>0?0.75:(d0<0?0.22:0.4),-bw*0.28)+gh(opt.ol.td,'#ff6b6b',d0<0?0.75:(d0>0?0.22:0.4),bw*0.28);
+    }
     if(opt.ol&&opt.ol.dir)g+='<text x="'+X(N-1+Math.round(FS*0.55)).toFixed(1)+'" y="'+(Y(lc)+5).toFixed(1)+'" font-size="15" fill="'+(opt.ol.dir>0?'#3ccf7a':'#ff6b6b')+'" text-anchor="middle">'+(opt.ol.dir>0?'▲':'▼')+'</text>';
   }
   cs.forEach((x,i)=>{
@@ -538,7 +554,7 @@ function miniChart(sym,o,opt){
   const tfn=({'5min':'5 menit','15min':'15 menit','1h':'1 jam','4h':'4 jam'})[d.tf||cfg.tf]||(d.tf||cfg.tf);
   const zb='<div class="mcap">Zoom: '+[20,40,60].map(n=>'<button class="btn alt" data-zoom="'+n+'" style="padding:4px 10px;margin-right:4px;'+((S.zoom||60)===n?'outline:2px solid #5aa9ff':'')+'">'+n+' candle</button>').join('')+'</div>';
   return '<svg class="mch" viewBox="0 0 '+W+' '+H+'" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Grafik mini candle dengan EMA dan level">'+g+'</svg>'+zb
-    +'<div class="mcap">Candle '+tfn+' ('+N+' terakhir). Oranye = EMA 21, biru = EMA 50. '+(o?'Area merah = risiko, hijau = target. Segitiga = candle sinyal.':'')+(pj?' Area biru = kisaran 68% sampai 12 jam ke depan. Panah ▲/▼ = arah condong (perkiraan lemah, bukan kepastian).':'')+'</div>';
+    +'<div class="mcap">Candle '+tfn+' ('+N+' terakhir). Oranye = EMA 21, biru = EMA 50. '+(o?'Area merah = risiko, hijau = target. Segitiga = candle sinyal.':'')+(pj?' Area biru = kisaran 68% sampai 12 jam ke depan. Bayangan hijau = skenario naik, merah = skenario turun (yang lebih pekat = arah condong, perkiraan lemah, bukan kepastian).':'')+'</div>';
 }
 
 function vdata(sym,a){
