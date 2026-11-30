@@ -379,6 +379,26 @@ function projText(p,pip){
   }
   return L;
 }
+function outlookOf(p,bias,res,sup,price){
+  if(!p||!(price>0))return null;
+  const an=p.an,a4=p.sig[4]||(p.sig[1]?p.sig[1]*2:0),a12=p.sig[12]||a4*1.7;
+  if(!(a4>0))return null;
+  let score=bias||0;
+  if(an&&an.vd==='ada')score+=an.z>0?1:-1;
+  const dir=score>=2?1:(score<=-2?-1:0);
+  const conf=dir!==0&&an&&an.vd==='ada'&&(an.z>0?1:-1)===dir?'sedang':'rendah';
+  return{dir,conf,hi4:price+a4,lo4:price-a4,hi12:price+a12,lo12:price-a12,res:res||null,sup:sup||null,price};
+}
+function outlookText(o,pip,dec){
+  if(!o||!(pip>0))return[];
+  const f=x=>x.toFixed(dec),pp=x=>Math.round(Math.abs(x)/pip),L=[];
+  L.push('Arah condong: '+(o.dir>0?'NAIK':(o.dir<0?'TURUN':'NETRAL, belum ada arah yang jelas'))+' (keyakinan '+o.conf+'). Dihitung dari tren, RSI, dan pola historis. Ini perkiraan, bukan kepastian.');
+  L.push('Batas atas dan bawah yang wajar: 4 jam '+f(o.hi4)+' / '+f(o.lo4)+', 12 jam '+f(o.hi12)+' / '+f(o.lo12)+'. Di luar batas ini kejadian jarang (sekitar 1 dari 6).');
+  const up=o.res&&o.res>o.price?o.res:null,dn=o.sup&&o.sup<o.price?o.sup:null;
+  L.push('Skenario naik: '+(up?'tembus resistance '+f(up)+' (+'+pp(up-o.price)+' pip) membuka jalan ke '+f(Math.max(o.hi4,up))+'.':'target pertama sekitar batas atas 4 jam '+f(o.hi4)+'.')+(dn?' Batal bila menutup di bawah support '+f(dn)+'.':''));
+  L.push('Skenario turun: '+(dn?'jebol support '+f(dn)+' (-'+pp(o.price-dn)+' pip) membuka jalan ke '+f(Math.min(o.lo4,dn))+'.':'target pertama sekitar batas bawah 4 jam '+f(o.lo4)+'.')+(up?' Batal bila menutup di atas resistance '+f(up)+'.':''));
+  return L;
+}
 // ==/CORE==
 
 const API_URL='https://script.google.com/macros/s/AKfycbwpcTcOroRq8A3oywj1V99YIhX0YWKR-D5LlYwW_8N462U0DEDPaz8PhASn1dKVowmLXg/exec';
@@ -455,7 +475,7 @@ function analyze(sym){
   let best=null;
   for(const side of sidesOf(cfg)){const s=signalAt(ind,i,cfg,side,meta,price);if(s&&(!best||(s.ok&&!best.ok)||(s.ok===best.ok&&s.score>best.score)))best=s}
   const lot=best?lotFor(sym,price,Math.max(best.slPips,0.1),equity()*cfg.risk/100,S.rates):null;
-  S.an[sym]={proj:(()=>{try{return projOf(closed,tf)}catch(e){return null}})(),price,tBase,htf,piv,fib,sr,rsi:r,atrPips:a/meta.pip,atrPct:a/price*100,biasLb,bias,sig:best,lot,meta,src:d.src,candleT:closed[i].t,lastT:cs[cs.length-1].t,cost:costPct(meta,cfg,price)};
+  S.an[sym]={proj:(()=>{try{return projOf(closed,tf)}catch(e){return null}})(),ol:(()=>{try{return outlookOf(projOf(closed,tf),bias,sr.res,sr.sup,price)}catch(e){return null}})(),price,tBase,htf,piv,fib,sr,rsi:r,atrPips:a/meta.pip,atrPct:a/price*100,biasLb,bias,sig:best,lot,meta,src:d.src,candleT:closed[i].t,lastT:cs[cs.length-1].t,cost:costPct(meta,cfg,price)};
 }
 function trendChip(lb,t){return`<span class="chip ${t>0?'up':(t<0?'dn':'')}">${lb}: ${t>0?'naik':(t<0?'turun':'datar')}</span>`}
 
@@ -486,7 +506,9 @@ function miniChart(sym,o,opt){
     const lc=cs[N-1].c,up=[],dn=[];
     for(let j=0;j<=FS;j++){const sg=coneAt(pj.sig,j*12/FS);up.push(X(N-1+j).toFixed(1)+','+Y(lc+sg).toFixed(1));dn.unshift(X(N-1+j).toFixed(1)+','+Y(lc-sg).toFixed(1))}
     g+='<polygon points="'+up.concat(dn).join(' ')+'" fill="#5aa9ff" opacity="0.14" stroke="#5aa9ff" stroke-opacity="0.5" stroke-dasharray="3 3"/>'
-      +'<text x="'+(X(N-1+FS)-2).toFixed(1)+'" y="'+(Y(lc+coneAt(pj.sig,12))-3).toFixed(1)+'" font-size="9" fill="#9cc4ff" text-anchor="end">kisaran 12 jam</text>';
+      +'<text x="'+(X(N-1+FS)-2).toFixed(1)+'" y="'+(Y(lc+coneAt(pj.sig,12))-3).toFixed(1)+'" font-size="9" fill="#9cc4ff" text-anchor="end">Atas 12j '+f(lc+coneAt(pj.sig,12))+'</text>'
+      +'<text x="'+(X(N-1+FS)-2).toFixed(1)+'" y="'+(Y(lc-coneAt(pj.sig,12))+10).toFixed(1)+'" font-size="9" fill="#9cc4ff" text-anchor="end">Bawah 12j '+f(lc-coneAt(pj.sig,12))+'</text>';
+    if(opt.ol&&opt.ol.dir)g+='<text x="'+X(N-1+Math.round(FS*0.55)).toFixed(1)+'" y="'+(Y(lc)+5).toFixed(1)+'" font-size="15" fill="'+(opt.ol.dir>0?'#3ccf7a':'#ff6b6b')+'" text-anchor="middle">'+(opt.ol.dir>0?'▲':'▼')+'</text>';
   }
   cs.forEach((x,i)=>{
     const up=x.c>=x.o,col=up?'#3ccf7a':'#ff6b6b',xx=X(i),yo=Y(x.o),yc=Y(x.c);
@@ -516,7 +538,7 @@ function miniChart(sym,o,opt){
   const tfn=({'5min':'5 menit','15min':'15 menit','1h':'1 jam','4h':'4 jam'})[d.tf||cfg.tf]||(d.tf||cfg.tf);
   const zb='<div class="mcap">Zoom: '+[20,40,60].map(n=>'<button class="btn alt" data-zoom="'+n+'" style="padding:4px 10px;margin-right:4px;'+((S.zoom||60)===n?'outline:2px solid #5aa9ff':'')+'">'+n+' candle</button>').join('')+'</div>';
   return '<svg class="mch" viewBox="0 0 '+W+' '+H+'" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Grafik mini candle dengan EMA dan level">'+g+'</svg>'+zb
-    +'<div class="mcap">Candle '+tfn+' ('+N+' terakhir). Oranye = EMA 21, biru = EMA 50. '+(o?'Area merah = risiko, hijau = target. Segitiga = candle sinyal.':'')+(pj?' Area biru = kisaran 68% sampai 12 jam ke depan (bukan prediksi arah).':'')+'</div>';
+    +'<div class="mcap">Candle '+tfn+' ('+N+' terakhir). Oranye = EMA 21, biru = EMA 50. '+(o?'Area merah = risiko, hijau = target. Segitiga = candle sinyal.':'')+(pj?' Area biru = kisaran 68% sampai 12 jam ke depan. Panah ▲/▼ = arah condong (perkiraan lemah, bukan kepastian).':'')+'</div>';
 }
 
 function vdata(sym,a){
@@ -535,9 +557,10 @@ function verdict(sym,a){
   const v=vdata(sym,a);
   return '<div class="'+v.c+'" style="margin:8px 0"><b>'+v.t+'</b><br><span style="font-size:12px">'+esc(v.d)+'</span></div>';
 }
+function fdec(meta){return meta.pip<0.001?5:(meta.pip<0.05?3:2)}
 function projBox(a){
   if(!a||!a.proj||!a.meta)return'';
-  const L=projText(a.proj,a.meta.pip);if(!L.length)return'';
+  const L=projText(a.proj,a.meta.pip).concat(outlookText(a.ol,a.meta.pip,fdec(a.meta)));if(!L.length)return'';
   return'<div class="note" style="margin:8px 0"><b>Proyeksi (bukan prediksi pasti)</b>'+L.map(x=>'<div style="margin-top:4px;font-size:12px">'+esc(x)+'</div>').join('')+'</div>';
 }
 function card(sym){
@@ -557,7 +580,7 @@ ${verdict(sym,a)}
 <div class="chips">${S.extra.indexOf(sym)>=0?'<span class="chip up">Pilihan otomatis dari tab Pasar</span>':''}${trendChip(cfg.tf==='15min'?'15m':cfg.tf,a.tBase)}${a.htf.map(x=>trendChip(x.lb,x.t)).join('')}<span class="chip">RSI ${a.rsi.toFixed(0)}</span><span class="chip">ATR ${a.atrPips.toFixed(0)} pip</span></div>
 ${pv?`<div class="lv"><span>R2 <b>${fp(sym,pv.R2)}</b></span><span>R1 <b>${fp(sym,pv.R1)}</b></span><span>Pivot <b>${fp(sym,pv.P)}</b></span><span>S1 <b>${fp(sym,pv.S1)}</b></span><span>S2 <b>${fp(sym,pv.S2)}</b></span><span>${a.sr.res?'Resistance dekat <b>'+fp(sym,a.sr.res)+'</b>':'&nbsp;'}</span><span>${a.sr.sup?'Support dekat <b>'+fp(sym,a.sr.sup)+'</b>':'&nbsp;'}</span></div>`:''}
 ${fb?`<div class="chips"><span class="chip">Fibonacci (${fb.up?'ayunan naik':'ayunan turun'})</span>${fb.levels.map(x=>`<span class="chip">${(x.r*100).toFixed(1)}% ${fp(sym,x.v)}</span>`).join('')}</div>`:''}
-${miniChart(sym,ok?{entry:s.entry,sl:s.sl,tp:s.tp,side:s.side,t:a.candleT}:null,{proj:a.proj})}${projBox(a)}${sigBlk}${costWarn}
+${miniChart(sym,ok?{entry:s.entry,sl:s.sl,tp:s.tp,side:s.side,t:a.candleT}:null,{proj:a.proj,ol:a.ol})}${projBox(a)}${sigBlk}${costWarn}
 ${tvBtn(sym,'60')}${aiBtn(sym)}
 </div>`;
 }
