@@ -332,6 +332,53 @@ function lotFor(sym,price,slPips,riskUSD,rates){
   const raw=riskUSD/(slPips*pv),lot=Math.max(0.01,Math.floor(raw*100)/100);
   return{lot,raw,riskAt:lot*slPips*pv,approx};
 }
+function projOf(closed,tf){
+  const n=closed.length;if(n<120||!(tf>0))return null;
+  const c=closed.map(x=>x.c),last=c[n-1],sig={};
+  [1,4,12].forEach(h=>{
+    const k=Math.round(h*60/tf);if(k<1)return;
+    const cc=c.slice(-401),r=[];
+    for(let i=k;i<cc.length;i++)r.push(Math.log(cc[i]/cc[i-k]));
+    if(r.length<40)return;
+    const m=r.reduce((a,b)=>a+b,0)/r.length,v=r.reduce((a,b)=>a+(b-m)*(b-m),0)/r.length;
+    sig[h]=Math.sqrt(v)*last;
+  });
+  if(!Object.keys(sig).length)return null;
+  {let pv=0;[1,4,12].forEach(h=>{if(sig[h]==null)return;if(sig[h]<pv)sig[h]=pv;pv=sig[h]})}
+  const ind=prepare(closed),fk=Math.max(1,Math.round(4*60/tf));
+  const st=i=>{
+    const t=ind.e9[i]>ind.e21[i]&&ind.e21[i]>ind.e50[i]&&c[i]>ind.e50[i]?1:(ind.e9[i]<ind.e21[i]&&ind.e21[i]<ind.e50[i]&&c[i]<ind.e50[i]?-1:0);
+    const r=ind.rsi[i];return[t,r<35?0:(r>65?2:1)];
+  };
+  const cur=st(n-1);let m=0,up=0,dn=0,sum=0;
+  for(let i=60;i<=n-1-fk;i++){
+    if(ind.rsi[i]==null)continue;
+    const s=st(i);if(s[0]!==cur[0]||s[1]!==cur[1])continue;
+    const d=c[i+fk]-c[i];m++;sum+=d;if(d>0)up++;else if(d<0)dn++;
+  }
+  const eff=m/fk,p=m?up/Math.max(1,up+dn):0.5,z=eff>0?(p-0.5)/Math.sqrt(0.25/eff):0;
+  const vd=m<30?'sedikit':(Math.abs(z)>2?'ada':'tidak');
+  return{sig,last,tf,an:{n:m,up,dn,mean:m?sum/m:0,fk,z,vd,trend:cur[0],rz:cur[1]}};
+}
+function coneAt(sig,hrs){
+  const ks=Object.keys(sig).map(Number).sort((a,b)=>a-b);let x0=0,y0=0;
+  for(const k of ks){const y=sig[k];if(hrs<=k)return y0+(y-y0)*(hrs-x0)/(k-x0);x0=k;y0=y}
+  return x0>0?y0*Math.sqrt(hrs/x0):0;
+}
+function projText(p,pip){
+  if(!p||!(pip>0))return[];
+  const L=[],ks=Object.keys(p.sig).map(Number).sort((a,b)=>a-b);
+  L.push('Kisaran gerak yang mungkin (sekitar 68% peluang, arah tidak diketahui): '+ks.map(h=>h+' jam ±'+Math.max(1,Math.round(p.sig[h]/pip))+' pip').join(', ')+'. Dihitung dari volatilitas data terakhir.');
+  const a=p.an;
+  if(a){
+    const hrs=Math.round(a.fk*p.tf/60*10)/10,tr=a.trend>0?'tren naik':(a.trend<0?'tren turun':'tren datar'),rz=a.rz===0?'RSI rendah':(a.rz===2?'RSI tinggi':'RSI sedang'),tot=a.up+a.dn;
+    let t='Kondisi serupa ('+tr+', '+rz+') muncul '+a.n+' kali di data ini.';
+    if(a.n>=5&&tot>0)t+=' '+hrs+' jam berikutnya: naik '+Math.round(a.up/tot*100)+'%, turun '+Math.round(a.dn/tot*100)+'%, rata-rata '+(a.mean>=0?'+':'-')+Math.abs(Math.round(a.mean/pip))+' pip.';
+    t+=a.vd==='sedikit'?' Sampel terlalu sedikit, jangan dijadikan dasar.':(a.vd==='tidak'?' Hasilnya tidak berbeda dari lempar koin, jadi tidak ada keunggulan arah.':' Ada kecenderungan '+(a.z>0?'naik':'turun')+', tapi lemah dan hanya dari data sekitar 3 minggu. Jangan jadi satu-satunya dasar.');
+    L.push(t);
+  }
+  return L;
+}
 // ==/CORE==
 
 const API_URL='https://script.google.com/macros/s/AKfycbwpcTcOroRq8A3oywj1V99YIhX0YWKR-D5LlYwW_8N462U0DEDPaz8PhASn1dKVowmLXg/exec';
@@ -408,7 +455,7 @@ function analyze(sym){
   let best=null;
   for(const side of sidesOf(cfg)){const s=signalAt(ind,i,cfg,side,meta,price);if(s&&(!best||(s.ok&&!best.ok)||(s.ok===best.ok&&s.score>best.score)))best=s}
   const lot=best?lotFor(sym,price,Math.max(best.slPips,0.1),equity()*cfg.risk/100,S.rates):null;
-  S.an[sym]={price,tBase,htf,piv,fib,sr,rsi:r,atrPips:a/meta.pip,atrPct:a/price*100,biasLb,bias,sig:best,lot,meta,src:d.src,candleT:closed[i].t,lastT:cs[cs.length-1].t,cost:costPct(meta,cfg,price)};
+  S.an[sym]={proj:(()=>{try{return projOf(closed,tf)}catch(e){return null}})(),price,tBase,htf,piv,fib,sr,rsi:r,atrPips:a/meta.pip,atrPct:a/price*100,biasLb,bias,sig:best,lot,meta,src:d.src,candleT:closed[i].t,lastT:cs[cs.length-1].t,cost:costPct(meta,cfg,price)};
 }
 function trendChip(lb,t){return`<span class="chip ${t>0?'up':(t<0?'dn':'')}">${lb}: ${t>0?'naik':(t<0?'turun':'datar')}</span>`}
 
@@ -418,13 +465,15 @@ function miniChart(sym,o,opt){
   opt=opt||{};
   const d=opt.cs?{candles:opt.cs,tf:opt.tfKey||'5min'}:S.data[sym];if(!d||!d.candles||d.candles.length<30)return'';
   const all=d.candles,N=Math.min(S.zoom||60,all.length),cs=all.slice(-N);
+  const pj=opt.proj&&!opt.cs&&opt.proj.sig?opt.proj:null,FS=pj?Math.max(6,Math.round(N*0.2)):0,NT=N+FS;
   const cl=all.map(x=>x.c),e21=ema(cl,21).slice(-N),e50=ema(cl,50).slice(-N);
   let hi=-Infinity,lo=Infinity;
   cs.forEach(x=>{if(x.h>hi)hi=x.h;if(x.l<lo)lo=x.l});
   if(o)[o.entry,o.sl,o.tp].forEach(v=>{if(v>hi)hi=v;if(v<lo)lo=v});
+  if(pj){const lc=cs[N-1].c,s12=coneAt(pj.sig,12);if(lc+s12>hi)hi=lc+s12;if(lc-s12<lo)lo=lc-s12}
   const pad=(hi-lo)*0.06||1e-4;hi+=pad;lo-=pad;
   const W=320,H=200,L=4,R=76,T=6,B=6,pw=W-L-R,ph=H-T-B;
-  const X=i=>L+(i+0.5)*pw/N,Y=v=>T+(hi-v)/(hi-lo)*ph,bw=Math.max(1.5,pw/N*0.62),f=v=>fp(sym,v);
+  const X=i=>L+(i+0.5)*pw/NT,Y=v=>T+(hi-v)/(hi-lo)*ph,bw=Math.max(1.5,pw/NT*0.62),f=v=>fp(sym,v);
   let g='';
   const last=cs[N-1].c;
   if(o){
@@ -432,6 +481,12 @@ function miniChart(sym,o,opt){
     const ye=Y(o.entry),ys=Y(o.sl),yt=Y(o.tp);
     g+='<rect x="'+x0+'" y="'+Math.min(ye,ys)+'" width="'+(x1-x0)+'" height="'+Math.abs(ys-ye)+'" fill="#ff6b6b" opacity="0.14"/>';
     g+='<rect x="'+x0+'" y="'+Math.min(ye,yt)+'" width="'+(x1-x0)+'" height="'+Math.abs(yt-ye)+'" fill="#3ccf7a" opacity="0.14"/>';
+  }
+  if(pj){
+    const lc=cs[N-1].c,up=[],dn=[];
+    for(let j=0;j<=FS;j++){const sg=coneAt(pj.sig,j*12/FS);up.push(X(N-1+j).toFixed(1)+','+Y(lc+sg).toFixed(1));dn.unshift(X(N-1+j).toFixed(1)+','+Y(lc-sg).toFixed(1))}
+    g+='<polygon points="'+up.concat(dn).join(' ')+'" fill="#5aa9ff" opacity="0.14" stroke="#5aa9ff" stroke-opacity="0.5" stroke-dasharray="3 3"/>'
+      +'<text x="'+(X(N-1+FS)-2).toFixed(1)+'" y="'+(Y(lc+coneAt(pj.sig,12))-3).toFixed(1)+'" font-size="9" fill="#9cc4ff" text-anchor="end">kisaran 12 jam</text>';
   }
   cs.forEach((x,i)=>{
     const up=x.c>=x.o,col=up?'#3ccf7a':'#ff6b6b',xx=X(i),yo=Y(x.o),yc=Y(x.c);
@@ -461,7 +516,7 @@ function miniChart(sym,o,opt){
   const tfn=({'5min':'5 menit','15min':'15 menit','1h':'1 jam','4h':'4 jam'})[d.tf||cfg.tf]||(d.tf||cfg.tf);
   const zb='<div class="mcap">Zoom: '+[20,40,60].map(n=>'<button class="btn alt" data-zoom="'+n+'" style="padding:4px 10px;margin-right:4px;'+((S.zoom||60)===n?'outline:2px solid #5aa9ff':'')+'">'+n+' candle</button>').join('')+'</div>';
   return '<svg class="mch" viewBox="0 0 '+W+' '+H+'" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Grafik mini candle dengan EMA dan level">'+g+'</svg>'+zb
-    +'<div class="mcap">Candle '+tfn+' ('+N+' terakhir). Oranye = EMA 21, biru = EMA 50. '+(o?'Area merah = risiko, hijau = target. Segitiga = candle sinyal.':'')+'</div>';
+    +'<div class="mcap">Candle '+tfn+' ('+N+' terakhir). Oranye = EMA 21, biru = EMA 50. '+(o?'Area merah = risiko, hijau = target. Segitiga = candle sinyal.':'')+(pj?' Area biru = kisaran 68% sampai 12 jam ke depan (bukan prediksi arah).':'')+'</div>';
 }
 
 function vdata(sym,a){
@@ -480,6 +535,11 @@ function verdict(sym,a){
   const v=vdata(sym,a);
   return '<div class="'+v.c+'" style="margin:8px 0"><b>'+v.t+'</b><br><span style="font-size:12px">'+esc(v.d)+'</span></div>';
 }
+function projBox(a){
+  if(!a||!a.proj||!a.meta)return'';
+  const L=projText(a.proj,a.meta.pip);if(!L.length)return'';
+  return'<div class="note" style="margin:8px 0"><b>Proyeksi (bukan prediksi pasti)</b>'+L.map(x=>'<div style="margin-top:4px;font-size:12px">'+esc(x)+'</div>').join('')+'</div>';
+}
 function card(sym){
   const d=S.data[sym],a=S.an[sym];
   if(!d)return`<div class="card"><b>${sym}</b> <span class="mut">belum dimuat</span></div>`;
@@ -497,7 +557,7 @@ ${verdict(sym,a)}
 <div class="chips">${S.extra.indexOf(sym)>=0?'<span class="chip up">Pilihan otomatis dari tab Pasar</span>':''}${trendChip(cfg.tf==='15min'?'15m':cfg.tf,a.tBase)}${a.htf.map(x=>trendChip(x.lb,x.t)).join('')}<span class="chip">RSI ${a.rsi.toFixed(0)}</span><span class="chip">ATR ${a.atrPips.toFixed(0)} pip</span></div>
 ${pv?`<div class="lv"><span>R2 <b>${fp(sym,pv.R2)}</b></span><span>R1 <b>${fp(sym,pv.R1)}</b></span><span>Pivot <b>${fp(sym,pv.P)}</b></span><span>S1 <b>${fp(sym,pv.S1)}</b></span><span>S2 <b>${fp(sym,pv.S2)}</b></span><span>${a.sr.res?'Resistance dekat <b>'+fp(sym,a.sr.res)+'</b>':'&nbsp;'}</span><span>${a.sr.sup?'Support dekat <b>'+fp(sym,a.sr.sup)+'</b>':'&nbsp;'}</span></div>`:''}
 ${fb?`<div class="chips"><span class="chip">Fibonacci (${fb.up?'ayunan naik':'ayunan turun'})</span>${fb.levels.map(x=>`<span class="chip">${(x.r*100).toFixed(1)}% ${fp(sym,x.v)}</span>`).join('')}</div>`:''}
-${miniChart(sym,ok?{entry:s.entry,sl:s.sl,tp:s.tp,side:s.side,t:a.candleT}:null)}${sigBlk}${costWarn}
+${miniChart(sym,ok?{entry:s.entry,sl:s.sl,tp:s.tp,side:s.side,t:a.candleT}:null,{proj:a.proj})}${projBox(a)}${sigBlk}${costWarn}
 ${tvBtn(sym,'60')}${aiBtn(sym)}
 </div>`;
 }
