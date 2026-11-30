@@ -215,8 +215,22 @@ function grafik(r) {
   const tf = TFSEL[r.sym] || '1h', D = tf === '1h' ? r : KD[r.sym + '|' + tf];
   const tabs = ['15min', '1h', '4h'].map(t => '<button class="ktf' + (t === tf ? ' on' : '') + '" data-ktf="' + t + '" data-sym="' + esc(r.sym) + '">' + (t === '15min' ? '15m' : t === '1h' ? '1j' : '4j') + '</button>').join('');
   const body = D && D.cs && D.cs.length >= 5 ? kcSvg(r, D, tf) : '<div class="kinfo" style="padding:30px 0;text-align:center">' + (D && D.err ? esc(D.err) : 'Memuat grafik ' + TFL[tf] + '...') + '</div>';
-  const pt = r.pj && r.pj.tx && r.pj.tx.length ? '<div class="pjb"><b>Proyeksi (bukan prediksi pasti)</b>' + r.pj.tx.map(x => '<div>' + esc(x) + '</div>').join('') + '<div class="kinfo" style="min-height:0">Area biru di grafik 1 jam = kisaran 12 jam ke depan. Panah ▲/▼ = arah condong, perkiraan lemah dan bukan kepastian.</div></div>' : '';
+  const pt = r.pj && r.pj.tx && r.pj.tx.length ? '<div class="pjb"><b>Proyeksi (bukan prediksi pasti)</b>' + r.pj.tx.map(x => '<div>' + esc(x) + '</div>').join('') + '<div class="kinfo" style="min-height:0">Area biru di grafik 1 jam = kisaran 12 jam ke depan. Bayangan hijau = skenario naik, merah = skenario turun (yang lebih pekat = arah condong, perkiraan lemah dan bukan kepastian).</div></div>' : '';
   return '<div class="kw" data-sym="' + esc(r.sym) + '"><div class="ktfs">' + tabs + '</div>' + body + pt + '</div>';
+}
+function ghost(ol, o, lc0, F, n, X, Y, bw, hi, lo) {
+  const mk = (T, col, op, off) => {
+    let prev = lc0, s = '';
+    for (let j = 1; j <= F; j++) {
+      const v = lc0 + (T - lc0) * Math.min(1, (j * 12 / F) / 4), w = Math.max(Math.abs(v - prev) * 0.35, (hi - lo) * 0.004), xx = X(n - 1 + j) + off, yo = Y(prev), yc = Y(v);
+      s += '<line x1="' + xx.toFixed(1) + '" y1="' + Y(Math.max(prev, v) + w).toFixed(1) + '" x2="' + xx.toFixed(1) + '" y2="' + Y(Math.min(prev, v) - w).toFixed(1) + '" stroke="' + col + '" stroke-width="1"/>'
+        + '<rect x="' + (xx - bw * 0.2).toFixed(1) + '" y="' + Math.min(yo, yc).toFixed(1) + '" width="' + (bw * 0.4).toFixed(1) + '" height="' + Math.max(1, Math.abs(yc - yo)).toFixed(1) + '" fill="' + col + '"/>';
+      prev = v;
+    }
+    return '<g opacity="' + op + '">' + s + '</g>';
+  };
+  const d0 = ol.dir;
+  return mk(ol.tu + o, '#34d399', d0 > 0 ? 0.75 : (d0 < 0 ? 0.22 : 0.4), -bw * 0.28) + mk(ol.td + o, '#ff6b6b', d0 < 0 ? 0.75 : (d0 > 0 ? 0.22 : 0.4), bw * 0.28);
 }
 function kcSvg(r, D, tf) {
   const o = ofs(r.sym), sh = x => +(x + o).toFixed(r.dec), cs = o ? D.cs.map(c => [c[0], sh(c[1]), sh(c[2]), sh(c[3]), sh(c[4])]) : D.cs;
@@ -227,7 +241,7 @@ function kcSvg(r, D, tf) {
   cs.forEach(c => { lo = Math.min(lo, c[3]); hi = Math.max(hi, c[2]); });
   const pj = tf === '1h' && r.pj && r.pj.s && r.pj.tf === 60 ? r.pj : null, F = pj ? 12 : 0, NT = n + F, lc0 = cs[n - 1][4];
   KN[r.sym] = NT;
-  if (pj) { const s12 = coneAt(pj.s, 12); hi = Math.max(hi, lc0 + s12); lo = Math.min(lo, lc0 - s12); }
+  if (pj) { const s12 = coneAt(pj.s, 12); hi = Math.max(hi, lc0 + s12); lo = Math.min(lo, lc0 - s12); if (pj.ol && pj.ol.tu != null) { const oo = ofs(r.sym); hi = Math.max(hi, pj.ol.tu + oo); lo = Math.min(lo, pj.ol.td + oo); } }
   if (sg) [sg.entry, sg.sl, sg.tp].forEach(v => { if (v != null) { lo = Math.min(lo, v); hi = Math.max(hi, v); } });
   const pad = (hi - lo) * 0.06 || 1e-6; lo -= pad; hi += pad;
   const pw = W - L - R, ph = H - T - B, step = pw / NT, bw = Math.max(1.5, step * 0.62);
@@ -255,6 +269,7 @@ function kcSvg(r, D, tf) {
     g += '<polygon points="' + up.concat(dn).join(' ') + '" fill="#60a5fa" opacity=".14" stroke="#60a5fa" stroke-opacity=".5" stroke-dasharray="3 3"/>'
       + '<text x="' + (X(n - 1 + F) - 2).toFixed(1) + '" y="' + (Y(lc0 + coneAt(pj.s, 12)) - 3).toFixed(1) + '" fill="#9cc4ff" font-size="9" text-anchor="end">Atas 12j ' + fp(lc0 + coneAt(pj.s, 12), d) + '</text>'
       + '<text x="' + (X(n - 1 + F) - 2).toFixed(1) + '" y="' + (Y(lc0 - coneAt(pj.s, 12)) + 10).toFixed(1) + '" fill="#9cc4ff" font-size="9" text-anchor="end">Bawah 12j ' + fp(lc0 - coneAt(pj.s, 12), d) + '</text>'
+      + (pj.ol && pj.ol.tu != null ? ghost(pj.ol, o, lc0, F, n, X, Y, bw, hi, lo) : '')
       + (pj.ol && pj.ol.dir ? '<text x="' + X(n - 1 + Math.round(F * 0.55)).toFixed(1) + '" y="' + (Y(lc0) + 5).toFixed(1) + '" fill="' + (pj.ol.dir > 0 ? '#34d399' : '#ff6b6b') + '" font-size="15" text-anchor="middle">' + (pj.ol.dir > 0 ? '▲' : '▼') + '</text>' : '');
   }
   cs.forEach((c, i) => {
