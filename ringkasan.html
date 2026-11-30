@@ -53,6 +53,13 @@ input{width:100%;margin-top:4px;padding:11px 12px;border-radius:10px;border:1px 
 details.an summary{cursor:pointer;color:var(--acc2);font-size:13px;margin-top:6px}
 details.an .t{font-size:12.5px;color:var(--ink2);margin-top:6px;line-height:1.55}
 .kc{width:100%;height:auto;display:block;margin:8px 0 0;touch-action:pan-y;background:#0b1220;border-radius:8px}
+.lb{margin:8px 0 0}
+.lbr{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.lbp{font-size:12px;color:var(--mut);font-variant-numeric:tabular-nums}
+.fx{margin:6px 0 0;font-size:12.5px}
+.fx summary{cursor:pointer;color:var(--acc2)}
+.fxb{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:6px}
+.fxin{flex:1 1 130px;min-width:0;background:#0b1220;border:1px solid var(--line);border-radius:8px;color:var(--ink);padding:7px 9px;font-size:14px}
 .ktfs{display:flex;gap:6px;margin:8px 0 0}
 .ktf{background:#0f1c33;color:#8aa0b8;border:1px solid #24344f;border-radius:8px;padding:4px 12px;font-size:12px;cursor:pointer}
 .ktf.on{background:#1d4ed8;color:#fff;border-color:#3b82f6}
@@ -203,10 +210,10 @@ function grafik(r) {
   return '<div class="kw" data-sym="' + esc(r.sym) + '"><div class="ktfs">' + tabs + '</div>' + body + '</div>';
 }
 function kcSvg(r, D, tf) {
-  const cs = D.cs;
+  const o = ofs(r.sym), sh = x => +(x + o).toFixed(r.dec), cs = o ? D.cs.map(c => [c[0], sh(c[1]), sh(c[2]), sh(c[3]), sh(c[4])]) : D.cs;
   KC[r.sym] = cs;
-  const W = 340, H = 210, L = 4, R = 54, T = 8, B = 22, n = cs.length, d = r.dec, sg = r.sig;
-  const e21 = D.e21 || [], e50 = D.e50 || [];
+  const W = 340, H = 210, L = 4, R = 54, T = 8, B = 22, n = cs.length, d = r.dec, sg = r.sig ? {side: r.sig.side, entry: r.sig.entry + o, sl: r.sig.sl + o, tp: r.sig.tp + o} : null;
+  const e21 = o ? (D.e21 || []).map(sh) : (D.e21 || []), e50 = o ? (D.e50 || []).map(sh) : (D.e50 || []);
   let lo = Infinity, hi = -Infinity;
   cs.forEach(c => { lo = Math.min(lo, c[3]); hi = Math.max(hi, c[2]); });
   if (sg) [sg.entry, sg.sl, sg.tp].forEach(v => { if (v != null) { lo = Math.min(lo, v); hi = Math.max(hi, v); } });
@@ -245,7 +252,7 @@ function kcSvg(r, D, tf) {
     + '<rect x="' + (W - R) + '" y="' + (Y(lc) - 6).toFixed(1) + '" width="' + R + '" height="12" fill="#e6edf7"/><text x="' + (W - R + 3) + '" y="' + (Y(lc) + 3).toFixed(1) + '" fill="#06101d" font-size="9.5" font-weight="700">' + fp(lc, d) + '</text>';
   return '<svg class="kc" data-sym="' + esc(r.sym) + '" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Grafik candle '+TFL[tf]+' ' + esc(r.sym) + '">' + g + '</svg>'
     + '<div class="kinfo" data-info="' + esc(r.sym) + '">Sentuh grafik untuk lihat O/H/L/C. Jam dalam WIB.</div>'
-    + '<div class="kleg">Candle '+TFL[tf]+'<i style="background:#fbbf24"></i>EMA21<i style="background:#60a5fa"></i>EMA50. Data Twelve Data, bisa selisih sedikit dari Finex; cocokkan dengan harga di aplikasi broker.' + (tf === '4h' ? ' Candle 4 jam dihitung dari data 1 jam, batas jamnya bisa beda dengan MT5.' : '') + '</div>';
+    + '<div class="kleg">Candle '+TFL[tf]+'<i style="background:#fbbf24"></i>EMA21<i style="background:#60a5fa"></i>EMA50. Data Twelve Data, bisa selisih sedikit dari Finex; cocokkan dengan harga di aplikasi broker.' + (o ? ' Harga digeser sesuai selisih Finex.' : '') + (tf === '4h' ? ' Candle 4 jam dihitung dari data 1 jam, batas jamnya bisa beda dengan MT5.' : '') + '</div>';
 }
 function kcPoint(ev) {
   const svg = ev.target.closest && ev.target.closest('svg.kc'); if (!svg) return;
@@ -281,15 +288,78 @@ function spark(line, naik) {
   const pts = line.map((v, i) => (i / (line.length - 1) * w).toFixed(1) + ',' + (h - 3 - (v - mn) / r * (h - 6)).toFixed(1)).join(' ');
   return '<svg class="spark" viewBox="0 0 ' + w + ' ' + h + '" preserveAspectRatio="none" aria-hidden="true"><polyline fill="none" stroke="' + (naik ? '#34d399' : '#ff6b6b') + '" stroke-width="1.8" points="' + pts + '"/></svg>';
 }
+
+/* ---------- harga live & selisih Finex ---------- */
+const LV = {}, LVMSG = {}, FXOPEN = {};
+let FO = {};
+try { FO = JSON.parse(localStorage.getItem('ringkasan_forex_off') || '{}') || {}; } catch (e) { FO = {}; }
+function simpanFO() { try { localStorage.setItem('ringkasan_forex_off', JSON.stringify(FO)); } catch (e) {} }
+function ofs(sym) { const f = FO[sym]; return f && Date.now() - f.at < 12 * 3600000 ? f.off : 0; }
+function pipOf(r) { const sg = r.sig; return sg && sg.slPips > 0 ? Math.abs(sg.entry - sg.sl) / sg.slPips : null; }
+function livePx(r) { const l = LV[r.sym]; return l && Date.now() - l.at < 180000 ? l : null; }
+function liveStatus(r) {
+  const sg = r.sig, l = livePx(r), pip = pipOf(r);
+  if (!sg || !l || !pip) return '';
+  const p = l.p, sd = sg.side, chase = sd * (p - sg.entry) / pip, atr = r.atrPips || sg.slPips;
+  let k, t;
+  if (sd * (p - sg.tp) >= 0) { k = 'bd'; t = 'BATAL: harga sudah mencapai target. Jangan masuk.'; }
+  else if (sd * (p - sg.sl) <= 0) { k = 'bd'; t = 'BATAL: harga sudah menyentuh stop loss. Sinyal tidak berlaku.'; }
+  else if (chase > 0.5 * atr) { k = 'bd'; t = 'TERLAMBAT: harga sudah ' + chase.toFixed(1) + ' pip dari titik Masuk. Jangan dikejar, tunggu sinyal berikutnya.'; }
+  else if (chase > 0.25 * atr) { k = 'wn'; t = 'HATI-HATI: harga mulai menjauh ' + chase.toFixed(1) + ' pip dari titik Masuk.'; }
+  else if (chase < -0.7 * sg.slPips) { k = 'wn'; t = 'HATI-HATI: harga bergerak melawan sinyal, mendekati stop loss.'; }
+  else { k = 'ok'; t = 'MASIH LAYAK: harga ' + Math.abs(chase).toFixed(1) + ' pip ' + (chase > 0 ? 'lebih jauh' : 'lebih baik') + ' dari titik Masuk.'; }
+  return '<div class="vd ' + k + '" style="margin-top:8px">' + esc(t) + '</div>';
+}
+function liveBox(r) {
+  if (data && data.sesi && data.sesi.tutup) return '';
+  const l = livePx(r), s = esc(r.sym), o = FO[r.sym] && ofs(r.sym), pip = pipOf(r) || (r.dec >= 5 ? 0.0001 : (r.dec === 3 ? 0.01 : 0.1));
+  const det = l ? 'Live ' + fp(l.p + ofs(r.sym), r.dec) + ' · ' + Math.max(0, Math.round((Date.now() - l.at) / 1000)) + ' dtk lalu' : 'Harga di atas dari server (bisa tertinggal)';
+  return liveStatus(r) + '<div class="lb"><div class="lbr"><span class="lbp">' + det + '</span><button class="btnhit" style="margin:0" data-live="' + s + '">Cek harga live</button></div>'
+    + (LVMSG[r.sym] ? '<div class="kinfo">' + esc(LVMSG[r.sym]) + '</div>' : '')
+    + '<details class="fx" data-sym="' + s + '"' + (FXOPEN[r.sym] ? ' open' : '') + '><summary>Selisih Finex' + (o ? ': ' + (o > 0 ? '+' : '') + (o / pip).toFixed(1) + ' pip (aktif)' : '') + '</summary><div class="fxb">'
+    + '<input class="fxin" inputmode="decimal" placeholder="Harga ' + (r.sig ? (r.sig.side === 1 ? 'Buy' : 'Sell') : 'Buy/Sell') + ' di Finex" data-sym="' + s + '">'
+    + '<button class="btnhit" style="margin:0" data-fxset="' + s + '">Pakai</button>' + (o ? '<button class="btnhit" style="margin:0" data-fxreset="' + s + '">Reset</button>' : '')
+    + '</div><div class="kinfo">Ketik harga yang tampil di Finex sekarang. Masuk, SL, TP, dan grafik akan digeser mengikuti selisih itu (berlaku 12 jam).</div></details></div>';
+}
+async function liveRefresh(syms, force) {
+  if (!syms.length) return;
+  try {
+    const j = await api('live', {syms: syms, force: force ? 1 : 0});
+    if (j && j.p) Object.keys(j.p).forEach(k => { LV[k] = j.p[k]; delete LVMSG[k]; });
+    if (j && j.err) syms.forEach(k => { LVMSG[k] = j.err; });
+  } catch (e) { syms.forEach(k => { LVMSG[k] = e.message || 'Gagal mengambil harga live.'; }); }
+}
+function siapSyms() { return ((data && data.rows) || []).filter(r => r.sig && (r.v.k === 'pasang' || r.v.k === 'ramai')).slice(0, 4).map(r => r.sym); }
+function redraw() { const a = document.activeElement; if (a && a.classList && a.classList.contains('fxin')) return; gambar(); }
+document.addEventListener('toggle', ev => { const d = ev.target; if (d && d.classList && d.classList.contains('fx')) FXOPEN[d.dataset.sym] = d.open; }, true);
+document.addEventListener('click', async ev => {
+  const bl = ev.target.closest && ev.target.closest('[data-live]'), bs = ev.target.closest && ev.target.closest('[data-fxset]'), br = ev.target.closest && ev.target.closest('[data-fxreset]');
+  if (br) { delete FO[br.dataset.fxreset]; simpanFO(); redraw(); return; }
+  if (bl) { const sym = bl.dataset.live; bl.disabled = true; bl.textContent = 'Memuat...'; await liveRefresh([sym], true); redraw(); return; }
+  if (bs) {
+    const sym = bs.dataset.fxset, r = ((data && data.rows) || []).find(x => x.sym === sym), inp = document.querySelector('.fxin[data-sym="' + sym + '"]');
+    const v = parseFloat(String((inp && inp.value) || '').replace(',', '.'));
+    if (!r || !isFinite(v) || v <= 0) { LVMSG[sym] = 'Isi harga dari Finex dulu, contoh 1.09735.'; redraw(); return; }
+    bs.disabled = true; bs.textContent = 'Memuat...';
+    await liveRefresh([sym], true);
+    const l = livePx(r);
+    if (!l) { LVMSG[sym] = LVMSG[sym] || 'Harga live belum tersedia, coba lagi.'; redraw(); return; }
+    const off = v - l.p, pip = pipOf(r) || (r.dec >= 5 ? 0.0001 : (r.dec === 3 ? 0.01 : 0.1));
+    if (Math.abs(off) / pip > 30) { LVMSG[sym] = 'Selisih ' + (off / pip).toFixed(0) + ' pip terlalu besar. Cek lagi pasangan dan harga yang diketik.'; redraw(); return; }
+    FO[sym] = {off: off, at: Date.now()}; simpanFO(); delete LVMSG[sym]; FXOPEN[sym] = true; redraw();
+  }
+});
 function grup(r) { return r.v.k === 'pasang' ? 'siap' : (r.v.k === 'hindari' ? 'hindari' : 'pantau'); }
 function kartu(r) {
   const sg = r.sig, buy = sg && sg.side === 1, d = r.dec;
   const vc = r.v.k === 'pasang' ? 'ok' : (r.v.k === 'hindari' ? 'bd' : 'wn');
-  let h = '<div class="pair"><div class="row"><span class="sym">' + esc(r.sym) + '</span><span class="px">' + fp(r.price, d) + '</span></div>'
+  let h = '<div class="pair"><div class="row"><span class="sym">' + esc(r.sym) + '</span><span class="px">' + fp((livePx(r) ? livePx(r).p : r.price) + ofs(r.sym), d) + '</span></div>'
     + '<div class="row" style="margin-top:4px"><span class="bias b-' + esc(r.bcls) + '">' + esc(r.bias) + '</span><span class="pill p-' + esc(r.v.k) + '">' + esc(r.v.t) + '</span></div>'
     + '<div class="vd ' + (r.v.k === 'tunggu' ? '' : vc) + '">' + esc(r.v.d) + '</div>';
+  h += liveBox(r);
+  const o = ofs(r.sym);
   if (sg) {
-    h += '<div class="lv"><div>Masuk<b>' + fp(sg.entry, d) + '</b>' + (buy ? 'BELI' : 'JUAL') + '</div><div>Stop loss<b class="dn">' + fp(sg.sl, d) + '</b>' + fp(sg.slPips, 0) + ' pip</div><div>Target<b class="up">' + fp(sg.tp, d) + '</b>' + fp(sg.tpPips, 0) + ' pip</div></div>'
+    h += '<div class="lv"><div>Masuk<b>' + fp(sg.entry + o, d) + '</b>' + (buy ? 'BELI' : 'JUAL') + '</div><div>Stop loss<b class="dn">' + fp(sg.sl + o, d) + '</b>' + fp(sg.slPips, 0) + ' pip</div><div>Target<b class="up">' + fp(sg.tp + o, d) + '</b>' + fp(sg.tpPips, 0) + ' pip</div></div>'
       + '<button class="btnhit" data-lot="' + fp(sg.slPips, 1) + '" data-sym="' + esc(r.sym) + '">Hitung lot</button> ';
   }
   h += r.cs ? grafik(r) : spark(r.line, r.dir >= 0);
@@ -320,7 +390,8 @@ async function muat() {
   $('#eIsi').textContent = '';
   try {
     const j = await api('ringkasan');
-    data = j; user = j.user; tampil('isi'); isiWa(); gambar();
+    data = j; user = j.user; tampil('isi'); isiWa(); redraw();
+    if (!(j.sesi && j.sesi.tutup)) liveRefresh(siapSyms(), false).then(redraw);
   } catch (e) { if (!$('#vIsi').hidden) $('#eIsi').textContent = e.message; }
 }
 function mulai() { tampil('isi'); muat(); clearInterval(timer); timer = setInterval(() => { if (!document.hidden && !$('#vIsi').hidden) muat(); }, 60000); }
