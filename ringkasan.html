@@ -215,7 +215,7 @@ function grafik(r) {
   const tf = TFSEL[r.sym] || '1h', D = tf === '1h' ? r : KD[r.sym + '|' + tf];
   const tabs = ['15min', '1h', '4h'].map(t => '<button class="ktf' + (t === tf ? ' on' : '') + '" data-ktf="' + t + '" data-sym="' + esc(r.sym) + '">' + (t === '15min' ? '15m' : t === '1h' ? '1j' : '4j') + '</button>').join('');
   const body = D && D.cs && D.cs.length >= 5 ? kcSvg(r, D, tf) : '<div class="kinfo" style="padding:30px 0;text-align:center">' + (D && D.err ? esc(D.err) : 'Memuat grafik ' + TFL[tf] + '...') + '</div>';
-  const pt = r.pj && r.pj.tx && r.pj.tx.length ? '<div class="pjb"><b>Proyeksi (bukan prediksi pasti)</b>' + r.pj.tx.map(x => '<div>' + esc(x) + '</div>').join('') + '<div class="kinfo" style="min-height:0">Area biru di grafik 1 jam = kisaran 12 jam ke depan. Skenario naik/turun ada di "Lihat analisa".</div></div>' : '';
+  const pt = r.pj && r.pj.tx && r.pj.tx.length ? '<div class="pjb"><b>Proyeksi (bukan prediksi pasti)</b>' + r.pj.tx.map(x => '<div>' + esc(x) + '</div>').join('') + '<div class="kinfo" style="min-height:0">Area biru di grafik 1 jam = kisaran 12 jam ke depan. Panah ▲/▼ = arah condong, perkiraan lemah dan bukan kepastian.</div></div>' : '';
   return '<div class="kw" data-sym="' + esc(r.sym) + '"><div class="ktfs">' + tabs + '</div>' + body + pt + '</div>';
 }
 function kcSvg(r, D, tf) {
@@ -253,7 +253,9 @@ function kcSvg(r, D, tf) {
     const up = [], dn = [];
     for (let j = 0; j <= F; j++) { const sg2 = coneAt(pj.s, j); up.push(X(n - 1 + j).toFixed(1) + ',' + Y(lc0 + sg2).toFixed(1)); dn.unshift(X(n - 1 + j).toFixed(1) + ',' + Y(lc0 - sg2).toFixed(1)); }
     g += '<polygon points="' + up.concat(dn).join(' ') + '" fill="#60a5fa" opacity=".14" stroke="#60a5fa" stroke-opacity=".5" stroke-dasharray="3 3"/>'
-      + '<text x="' + (X(n - 1 + F) - 2).toFixed(1) + '" y="' + (Y(lc0 + coneAt(pj.s, 12)) - 3).toFixed(1) + '" fill="#9cc4ff" font-size="9" text-anchor="end">kisaran 12 jam</text>';
+      + '<text x="' + (X(n - 1 + F) - 2).toFixed(1) + '" y="' + (Y(lc0 + coneAt(pj.s, 12)) - 3).toFixed(1) + '" fill="#9cc4ff" font-size="9" text-anchor="end">Atas 12j ' + fp(lc0 + coneAt(pj.s, 12), d) + '</text>'
+      + '<text x="' + (X(n - 1 + F) - 2).toFixed(1) + '" y="' + (Y(lc0 - coneAt(pj.s, 12)) + 10).toFixed(1) + '" fill="#9cc4ff" font-size="9" text-anchor="end">Bawah 12j ' + fp(lc0 - coneAt(pj.s, 12), d) + '</text>'
+      + (pj.ol && pj.ol.dir ? '<text x="' + X(n - 1 + Math.round(F * 0.55)).toFixed(1) + '" y="' + (Y(lc0) + 5).toFixed(1) + '" fill="' + (pj.ol.dir > 0 ? '#34d399' : '#ff6b6b') + '" font-size="15" text-anchor="middle">' + (pj.ol.dir > 0 ? '▲' : '▼') + '</text>' : '');
   }
   cs.forEach((c, i) => {
     const up = c[4] >= c[1], col = up ? '#34d399' : '#ff6b6b', x = X(i).toFixed(1);
