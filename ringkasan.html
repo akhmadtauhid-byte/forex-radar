@@ -60,6 +60,9 @@ details.an .t{font-size:12.5px;color:var(--ink2);margin-top:6px;line-height:1.55
 .fx summary{cursor:pointer;color:var(--acc2)}
 .fxb{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:6px}
 .fxin{flex:1 1 130px;min-width:0;background:#0b1220;border:1px solid var(--line);border-radius:8px;color:var(--ink);padding:7px 9px;font-size:14px}
+.pjb{margin:8px 0 0;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--bg2);font-size:12px;color:var(--mut);line-height:1.5}
+.pjb b{display:block;color:var(--ink);margin-bottom:3px;font-size:12.5px}
+.pjb div{margin-top:3px}
 .ktfs{display:flex;gap:6px;margin:8px 0 0}
 .ktf{background:#0f1c33;color:#8aa0b8;border:1px solid #24344f;border-radius:8px;padding:4px 12px;font-size:12px;cursor:pointer}
 .ktf.on{background:#1d4ed8;color:#fff;border-color:#3b82f6}
@@ -200,14 +203,20 @@ if (apiSiap()) api('paket_info').then(j => { harga = j.harga; infoBayar = j.info
 /* ---------- tampilan data ---------- */
 const fp = (x, d) => x == null || isNaN(x) ? '-' : Number(x).toFixed(d);
 const TV = s => ({'XAU/USD': 'OANDA:XAUUSD'}[s] || 'FX:' + s.replace('/', ''));
-const KC = {};
+const KC = {}, KN = {};
+function coneAt(sig, hrs) {
+  const ks = Object.keys(sig).map(Number).sort((a, b) => a - b); let x0 = 0, y0 = 0;
+  for (const k of ks) { const y = sig[k]; if (hrs <= k) return y0 + (y - y0) * (hrs - x0) / (k - x0); x0 = k; y0 = y; }
+  return x0 > 0 ? y0 * Math.sqrt(hrs / x0) : 0;
+}
 const TFL = {'15min': '15 menit', '1h': '1 jam', '4h': '4 jam'}, TFSEL = {}, KD = {};
 function grafik(r) {
   if (!r.cs || r.cs.length < 5) return '';
   const tf = TFSEL[r.sym] || '1h', D = tf === '1h' ? r : KD[r.sym + '|' + tf];
   const tabs = ['15min', '1h', '4h'].map(t => '<button class="ktf' + (t === tf ? ' on' : '') + '" data-ktf="' + t + '" data-sym="' + esc(r.sym) + '">' + (t === '15min' ? '15m' : t === '1h' ? '1j' : '4j') + '</button>').join('');
   const body = D && D.cs && D.cs.length >= 5 ? kcSvg(r, D, tf) : '<div class="kinfo" style="padding:30px 0;text-align:center">' + (D && D.err ? esc(D.err) : 'Memuat grafik ' + TFL[tf] + '...') + '</div>';
-  return '<div class="kw" data-sym="' + esc(r.sym) + '"><div class="ktfs">' + tabs + '</div>' + body + '</div>';
+  const pt = r.pj && r.pj.tx && r.pj.tx.length ? '<div class="pjb"><b>Proyeksi (bukan prediksi pasti)</b>' + r.pj.tx.map(x => '<div>' + esc(x) + '</div>').join('') + '<div class="kinfo" style="min-height:0">Area biru di grafik 1 jam = kisaran 12 jam ke depan. Skenario naik/turun ada di "Lihat analisa".</div></div>' : '';
+  return '<div class="kw" data-sym="' + esc(r.sym) + '"><div class="ktfs">' + tabs + '</div>' + body + pt + '</div>';
 }
 function kcSvg(r, D, tf) {
   const o = ofs(r.sym), sh = x => +(x + o).toFixed(r.dec), cs = o ? D.cs.map(c => [c[0], sh(c[1]), sh(c[2]), sh(c[3]), sh(c[4])]) : D.cs;
@@ -216,9 +225,12 @@ function kcSvg(r, D, tf) {
   const e21 = o ? (D.e21 || []).map(sh) : (D.e21 || []), e50 = o ? (D.e50 || []).map(sh) : (D.e50 || []);
   let lo = Infinity, hi = -Infinity;
   cs.forEach(c => { lo = Math.min(lo, c[3]); hi = Math.max(hi, c[2]); });
+  const pj = tf === '1h' && r.pj && r.pj.s && r.pj.tf === 60 ? r.pj : null, F = pj ? 12 : 0, NT = n + F, lc0 = cs[n - 1][4];
+  KN[r.sym] = NT;
+  if (pj) { const s12 = coneAt(pj.s, 12); hi = Math.max(hi, lc0 + s12); lo = Math.min(lo, lc0 - s12); }
   if (sg) [sg.entry, sg.sl, sg.tp].forEach(v => { if (v != null) { lo = Math.min(lo, v); hi = Math.max(hi, v); } });
   const pad = (hi - lo) * 0.06 || 1e-6; lo -= pad; hi += pad;
-  const pw = W - L - R, ph = H - T - B, step = pw / n, bw = Math.max(1.5, step * 0.62);
+  const pw = W - L - R, ph = H - T - B, step = pw / NT, bw = Math.max(1.5, step * 0.62);
   const X = i => L + step * (i + 0.5), Y = v => T + (hi - v) / (hi - lo) * ph;
   let g = '';
   for (let k = 0; k <= 4; k++) {
@@ -237,6 +249,12 @@ function kcSvg(r, D, tf) {
     const pts = arr.map((v, i) => X(i).toFixed(1) + ',' + Y(v).toFixed(1)).join(' ');
     return arr.length > 2 ? '<polyline fill="none" stroke="' + col + '" stroke-width="1.2" opacity=".85" points="' + pts + '"/>' : '';
   };
+  if (pj) {
+    const up = [], dn = [];
+    for (let j = 0; j <= F; j++) { const sg2 = coneAt(pj.s, j); up.push(X(n - 1 + j).toFixed(1) + ',' + Y(lc0 + sg2).toFixed(1)); dn.unshift(X(n - 1 + j).toFixed(1) + ',' + Y(lc0 - sg2).toFixed(1)); }
+    g += '<polygon points="' + up.concat(dn).join(' ') + '" fill="#60a5fa" opacity=".14" stroke="#60a5fa" stroke-opacity=".5" stroke-dasharray="3 3"/>'
+      + '<text x="' + (X(n - 1 + F) - 2).toFixed(1) + '" y="' + (Y(lc0 + coneAt(pj.s, 12)) - 3).toFixed(1) + '" fill="#9cc4ff" font-size="9" text-anchor="end">kisaran 12 jam</text>';
+  }
   cs.forEach((c, i) => {
     const up = c[4] >= c[1], col = up ? '#34d399' : '#ff6b6b', x = X(i).toFixed(1);
     const yo = Y(c[1]), yc = Y(c[4]), top = Math.min(yo, yc), bh = Math.max(1, Math.abs(yo - yc));
@@ -258,7 +276,7 @@ function kcPoint(ev) {
   const svg = ev.target.closest && ev.target.closest('svg.kc'); if (!svg) return;
   const cs = KC[svg.dataset.sym]; if (!cs) return;
   const b = svg.getBoundingClientRect(), x = (ev.clientX - b.left) / b.width * 340;
-  const i = Math.max(0, Math.min(cs.length - 1, Math.floor((x - 4) / ((340 - 4 - 54) / cs.length))));
+  const i = Math.max(0, Math.min(cs.length - 1, Math.floor((x - 4) / ((340 - 4 - 54) / (KN[svg.dataset.sym] || cs.length)))));
   const c = cs[i], w = new Date(c[0] + 7 * 3600000), dec = (String(c[4]).split('.')[1] || '').length;
   const box = svg.nextElementSibling;
   box.textContent = w.getUTCDate() + '/' + (w.getUTCMonth() + 1) + ' ' + String(w.getUTCHours()).padStart(2, '0') + ':' + String(w.getUTCMinutes()).padStart(2, '0') + ' WIB · O ' + c[1].toFixed(dec) + ' H ' + c[2].toFixed(dec) + ' L ' + c[3].toFixed(dec) + ' C ' + c[4].toFixed(dec);
