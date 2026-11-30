@@ -486,7 +486,7 @@ S.zoom=S.zoom||60;
 function miniChart(sym,o,opt){
   opt=opt||{};
   const d=opt.cs?{candles:opt.cs,tf:opt.tfKey||'5min'}:S.data[sym];if(!d||!d.candles||d.candles.length<30)return'';
-  const all=d.candles,N=Math.min(S.zoom||60,all.length),cs=all.slice(-N);
+  const a0=S.an[sym],big=!!opt.big,all=d.candles,N=Math.min(opt.zoom||S.zoom||60,all.length),cs=all.slice(-N);
   const pj=opt.proj&&!opt.cs&&opt.proj.sig?opt.proj:null,FS=pj?Math.max(6,Math.round(N*0.2)):0,NT=N+FS;
   const cl=all.map(x=>x.c),e21=ema(cl,21).slice(-N),e50=ema(cl,50).slice(-N);
   let hi=-Infinity,lo=Infinity;
@@ -494,7 +494,7 @@ function miniChart(sym,o,opt){
   if(o)[o.entry,o.sl,o.tp].forEach(v=>{if(v>hi)hi=v;if(v<lo)lo=v});
   if(pj){const lc=cs[N-1].c,s12=coneAt(pj.sig,12);if(lc+s12>hi)hi=lc+s12;if(lc-s12<lo)lo=lc-s12;if(opt.ol&&opt.ol.tu!=null){if(opt.ol.tu>hi)hi=opt.ol.tu;if(opt.ol.td<lo)lo=opt.ol.td}}
   const pad=(hi-lo)*0.06||1e-4;hi+=pad;lo-=pad;
-  const W=320,H=200,L=4,R=76,T=6,B=6,pw=W-L-R,ph=H-T-B;
+  const W=big?640:320,H=big?440:200,L=4,R=big?104:76,T=big?14:6,B=big?24:6,pw=W-L-R,ph=H-T-B,FZ=big?12:9.5;
   const X=i=>L+(i+0.5)*pw/NT,Y=v=>T+(hi-v)/(hi-lo)*ph,bw=Math.max(1.5,pw/NT*0.62),f=v=>fp(sym,v);
   let g='';
   const last=cs[N-1].c;
@@ -508,8 +508,8 @@ function miniChart(sym,o,opt){
     const lc=cs[N-1].c,up=[],dn=[];
     for(let j=0;j<=FS;j++){const sg=coneAt(pj.sig,j*12/FS);up.push(X(N-1+j).toFixed(1)+','+Y(lc+sg).toFixed(1));dn.unshift(X(N-1+j).toFixed(1)+','+Y(lc-sg).toFixed(1))}
     g+='<polygon points="'+up.concat(dn).join(' ')+'" fill="#5aa9ff" opacity="0.14" stroke="#5aa9ff" stroke-opacity="0.5" stroke-dasharray="3 3"/>'
-      +'<text x="'+(X(N-1+FS)-2).toFixed(1)+'" y="'+(Y(lc+coneAt(pj.sig,12))-3).toFixed(1)+'" font-size="9" fill="#9cc4ff" text-anchor="end">Atas 12j '+f(lc+coneAt(pj.sig,12))+'</text>'
-      +'<text x="'+(X(N-1+FS)-2).toFixed(1)+'" y="'+(Y(lc-coneAt(pj.sig,12))+10).toFixed(1)+'" font-size="9" fill="#9cc4ff" text-anchor="end">Bawah 12j '+f(lc-coneAt(pj.sig,12))+'</text>';
+      +'<text x="'+(X(N-1+FS)-2).toFixed(1)+'" y="'+(Y(lc+coneAt(pj.sig,12))-3).toFixed(1)+'" font-size="'+(big?11:9)+'" fill="#9cc4ff" text-anchor="end">Atas 12j '+f(lc+coneAt(pj.sig,12))+'</text>'
+      +'<text x="'+(X(N-1+FS)-2).toFixed(1)+'" y="'+(Y(lc-coneAt(pj.sig,12))+10).toFixed(1)+'" font-size="'+(big?11:9)+'" fill="#9cc4ff" text-anchor="end">Bawah 12j '+f(lc-coneAt(pj.sig,12))+'</text>';
     if(opt.ol&&opt.ol.tu!=null){
       const gh=(T,col,op,off)=>{
         let prev=lc,s='';
@@ -542,6 +542,12 @@ function miniChart(sym,o,opt){
       g+='<path d="M'+bx+' '+by+(buy?' l-5 8 h10 z':' l-5 -8 h10 z')+'" fill="'+(buy?'#3ccf7a':'#ff6b6b')+'"/>';
     }
   }
+  if(big&&a0){
+    if(a0.sr&&a0.sr.res&&a0.sr.res<hi&&a0.sr.res>lo)lv.push({v:a0.sr.res,t:'Res '+f(a0.sr.res),c:'#d2a8ff',d:'2 4'});
+    if(a0.sr&&a0.sr.sup&&a0.sr.sup<hi&&a0.sr.sup>lo)lv.push({v:a0.sr.sup,t:'Sup '+f(a0.sr.sup),c:'#d2a8ff',d:'2 4'});
+    const tz=7*3600000,st=Math.max(1,Math.round(N/7));
+    for(let i=0;i<N;i+=st){const w=new Date(cs[i].t+tz),hh=String(w.getUTCHours()).padStart(2,'0')+':'+String(w.getUTCMinutes()).padStart(2,'0'),dd=w.getUTCDate()+'/'+(w.getUTCMonth()+1);g+='<text x="'+X(i).toFixed(1)+'" y="'+(H-8)+'" font-size="10" fill="#8aa0b8" text-anchor="middle">'+(hh==='00:00'||i===0?dd:hh)+'</text>'}
+  }
   lv.forEach(a=>{a.y=Y(a.v)});
   lv.sort((a,b)=>a.y-b.y);
   const lab=lv.map(a=>({a:a,ty:a.y}));
@@ -549,11 +555,11 @@ function miniChart(sym,o,opt){
   lab.forEach(z=>{
     const a=z.a;
     g+='<line x1="'+L+'" y1="'+a.y+'" x2="'+(L+pw)+'" y2="'+a.y+'" stroke="'+a.c+'" stroke-width="1" '+(a.d?'stroke-dasharray="'+a.d+'" ':'')+'opacity="0.9"/>'
-      +'<text x="'+(L+pw+4)+'" y="'+(z.ty+3)+'" font-size="9.5" fill="'+a.c+'">'+a.t+'</text>';
+      +'<text x="'+(L+pw+4)+'" y="'+(z.ty+3)+'" font-size="'+FZ+'" fill="'+a.c+'">'+a.t+'</text>';
   });
   const tfn=({'5min':'5 menit','15min':'15 menit','1h':'1 jam','4h':'4 jam'})[d.tf||cfg.tf]||(d.tf||cfg.tf);
   const zb='<div class="mcap">Zoom: '+[20,40,60].map(n=>'<button class="btn alt" data-zoom="'+n+'" style="padding:4px 10px;margin-right:4px;'+((S.zoom||60)===n?'outline:2px solid #5aa9ff':'')+'">'+n+' candle</button>').join('')+'</div>';
-  return '<svg class="mch" viewBox="0 0 '+W+' '+H+'" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Grafik mini candle dengan EMA dan level">'+g+'</svg>'+zb
+  return '<svg class="mch" viewBox="0 0 '+W+' '+H+'" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Grafik candle dengan EMA dan level">'+g+'</svg>'+(big?'':zb)
     +'<div class="mcap">Candle '+tfn+' ('+N+' terakhir). Oranye = EMA 21, biru = EMA 50. '+(o?'Area merah = risiko, hijau = target. Segitiga = candle sinyal.':'')+(pj?' Area biru = kisaran 68% sampai 12 jam ke depan. Bayangan hijau = skenario naik, merah = skenario turun (yang lebih pekat = arah condong, perkiraan lemah, bukan kepastian).':'')+'</div>';
 }
 
@@ -1351,7 +1357,8 @@ function ladder(o){
 }
 function tvSym(sym){return sym==='XAU/USD'?'OANDA:XAUUSD':'FX:'+sym.replace('/','')}
 function tvBtn(sym,iv){
-  return '<div class="tvw" data-sym="'+sym+'" data-iv="'+(iv||'60')+'"><button class="btn alt" data-tv="1">Lihat grafik</button><a href="https://www.tradingview.com/chart/?symbol='+encodeURIComponent(tvSym(sym))+'" target="_blank" rel="noopener">Buka di TradingView</a></div>';
+  const big=S.an&&S.an[sym]&&S.data&&S.data[sym]&&S.data[sym].candles?'<button class="btn" data-big="'+sym+'" style="margin-right:6px">Grafik besar + bayangan</button>':'';
+  return '<div class="tvw" data-sym="'+sym+'" data-iv="'+(iv||'60')+'">'+big+'<button class="btn alt" data-tv="1">Lihat grafik (TradingView)</button><a href="https://www.tradingview.com/chart/?symbol='+encodeURIComponent(tvSym(sym))+'" target="_blank" rel="noopener">Buka di TradingView</a></div>';
 }
 function tvToggle(w){
   const old=w.querySelector('.tvbox'),b=w.querySelector('[data-tv]');
@@ -1421,6 +1428,28 @@ document.addEventListener('click',ev=>{
   else if(t.dataset.del&&confirm('Hapus posisi ini dari daftar pantauan?'))delReal(t.dataset.del);
 });
 
+S.bigZ=S.bigZ||80;
+function bigHtml(sym){
+  const a=S.an[sym];if(!a)return'';
+  const s=a.sig,ok=s&&s.ok,o=ok?{entry:s.entry,sl:s.sl,tp:s.tp,side:s.side,t:a.candleT}:null;
+  const zb=[40,80,150,300].map(n=>'<button class="btn alt" data-bigz="'+n+'" style="padding:5px 12px;margin-right:6px;'+(S.bigZ===n?'outline:2px solid #5aa9ff':'')+'">'+n+'</button>').join('');
+  return'<div style="max-width:960px;margin:0 auto"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><div><b style="font-size:20px">'+esc(sym)+'</b> <span class="mut">'+fp(sym,a.price)+'</span></div><button class="btn alt" data-bigx="1">Tutup</button></div>'
+    +verdict(sym,a)+'<div style="margin:6px 0" class="mut">Jumlah candle: '+zb+'</div>'
+    +miniChart(sym,o,{proj:a.proj,ol:a.ol,big:1,zoom:S.bigZ})+projBox(a)+'</div>';
+}
+function bigOpen(sym){
+  let el=document.getElementById('bigch');
+  if(!el){el=document.createElement('div');el.id='bigch';el.style.cssText='position:fixed;inset:0;z-index:9999;background:#0b1220;overflow:auto;padding:12px;-webkit-overflow-scrolling:touch';document.body.appendChild(el)}
+  el.dataset.sym=sym;el.innerHTML=bigHtml(sym);document.body.style.overflow='hidden';
+}
+function bigClose(){const el=document.getElementById('bigch');if(el)el.remove();document.body.style.overflow=''}
+document.addEventListener('click',ev=>{
+  const b=ev.target.closest&&ev.target.closest('[data-big],[data-bigz],[data-bigx]');if(!b)return;
+  if(b.dataset.bigx)bigClose();
+  else if(b.dataset.bigz){S.bigZ=+b.dataset.bigz;const el=document.getElementById('bigch');if(el)el.innerHTML=bigHtml(el.dataset.sym)}
+  else if(b.dataset.big)bigOpen(b.dataset.big);
+});
+document.addEventListener('keydown',ev=>{if(ev.key==='Escape')bigClose()});
 const FXK='forexradar.finexUrl';
 function finexUrl(ask){
   let u='';try{u=localStorage.getItem(FXK)||''}catch(e){}
