@@ -40,7 +40,7 @@ input{width:100%;margin-top:4px;padding:11px 12px;border-radius:10px;border:1px 
 .sym{font-weight:800;font-size:17px}
 .px{font-weight:700;font-size:15px}
 .pill{display:inline-block;border-radius:999px;padding:3px 10px;font-weight:700;font-size:11.5px;text-align:center}
-.p-pasang{background:#14683f;color:#fff}.p-ramai,.p-hati,.p-tutup{background:#8a5a14;color:#fff}.p-hindari{background:#8a2a2a;color:#fff}.p-tunggu{background:#25405f;color:#cfe0f2}
+.p-pasang{background:#14683f;color:#fff}.p-ramai,.p-hati,.p-tutup{background:#8a5a14;color:#fff}.p-hampir{background:#1f5f8f;color:#fff}.p-hindari{background:#8a2a2a;color:#fff}.p-tunggu{background:#25405f;color:#cfe0f2}
 .b-up{background:#0f3a2b;color:var(--up)}.b-dn{background:#3d1a1d;color:var(--dn)}.b-nt{background:#1f3550;color:var(--ink2)}
 .bias{display:inline-block;border-radius:6px;padding:1px 8px;font-size:12px;font-weight:600}
 .lv{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:10px 0}
@@ -364,7 +364,7 @@ async function liveRefresh(syms, force) {
     if (j && j.err) syms.forEach(k => { LVMSG[k] = j.err; });
   } catch (e) { syms.forEach(k => { LVMSG[k] = e.message || 'Gagal mengambil harga live.'; }); }
 }
-function siapSyms() { return ((data && data.rows) || []).filter(r => r.sig && (r.v.k === 'pasang' || r.v.k === 'ramai')).slice(0, 4).map(r => r.sym); }
+function siapSyms() { return ((data && data.rows) || []).filter(r => (r.sig && (r.v.k === 'pasang' || r.v.k === 'ramai')) || r.v.k === 'hampir').slice(0, 4).map(r => r.sym); }
 function redraw() { const a = document.activeElement; if (a && a.classList && a.classList.contains('fxin')) return; gambar(); }
 document.addEventListener('toggle', ev => { const d = ev.target; if (d && d.classList && d.classList.contains('fx')) FXOPEN[d.dataset.sym] = d.open; }, true);
 document.addEventListener('click', async ev => {
