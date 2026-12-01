@@ -401,6 +401,26 @@ function outlookText(o,pip,dec){
   L.push('Skenario turun: '+(dn?'jebol support '+f(dn)+' (-'+pp(o.price-dn)+' pip) membuka jalan ke '+f(Math.min(o.lo4,dn))+'.':'target pertama sekitar batas bawah 4 jam '+f(o.lo4)+'.')+(up?' Batal bila menutup di atas resistance '+f(up)+'.':''));
   return L;
 }
+function nearOf(ind,i,cfg,meta){
+  if(!cfg||cfg.mode!=='pullback'||i<60||ind.atr[i]==null||ind.e21[i-3]==null)return null;
+  const o=ind.o[i],h=ind.h[i],l=ind.l[i],c=ind.c[i],e9=ind.e9[i],e21=ind.e21[i],e50=ind.e50[i],at=ind.atr[i];
+  let best=null;
+  [1,-1].forEach(d=>{
+    if(!(d*(e9-e21)>0&&d*(e21-e50)>0&&d*(e21-ind.e21[i-3])>0))return;
+    const touch=d===1?l<=e21*1.0005:h>=e21*0.9995,bounce=d===1?(c>e21&&c>o):(c<e21&&c<o);
+    if(touch&&bounce)return;
+    const dist=d*(c-e21)/at;
+    if(dist<-0.3||dist>0.8)return;
+    best={side:d,dist,pips:Math.abs(c-e21)/meta.pip,e21,touch:touch&&!bounce};
+  });
+  return best;
+}
+function nearText(n,dec){
+  if(!n)return'';
+  const dr=n.side>0?'naik':'turun',f=n.e21.toFixed(dec);
+  return n.touch?'Tren '+dr+' sudah terbentuk dan harga baru menyentuh EMA21 ('+f+'). Tunggu candle tutup memantul '+dr+', baru sinyal muncul. Belum waktunya masuk.'
+    :'Tren '+dr+' sudah terbentuk. Harga '+Math.round(n.pips)+' pip dari EMA21 ('+f+'), area pantulan yang ditunggu. Belum ada konfirmasi pantulan, jadi belum waktunya masuk.';
+}
 // ==/CORE==
 
 const API_URL='https://script.google.com/macros/s/AKfycbwpcTcOroRq8A3oywj1V99YIhX0YWKR-D5LlYwW_8N462U0DEDPaz8PhASn1dKVowmLXg/exec';
@@ -477,7 +497,7 @@ function analyze(sym){
   let best=null;
   for(const side of sidesOf(cfg)){const s=signalAt(ind,i,cfg,side,meta,price);if(s&&(!best||(s.ok&&!best.ok)||(s.ok===best.ok&&s.score>best.score)))best=s}
   const lot=best?lotFor(sym,price,Math.max(best.slPips,0.1),equity()*cfg.risk/100,S.rates):null;
-  S.an[sym]={proj:(()=>{try{return projOf(closed,tf)}catch(e){return null}})(),ol:(()=>{try{return outlookOf(projOf(closed,tf),bias,sr.res,sr.sup,price)}catch(e){return null}})(),price,tBase,htf,piv,fib,sr,rsi:r,atrPips:a/meta.pip,atrPct:a/price*100,biasLb,bias,sig:best,lot,meta,src:d.src,candleT:closed[i].t,lastT:cs[cs.length-1].t,cost:costPct(meta,cfg,price)};
+  S.an[sym]={near:(()=>{try{return nearOf(ind,i,cfg,meta)}catch(e){return null}})(),proj:(()=>{try{return projOf(closed,tf)}catch(e){return null}})(),ol:(()=>{try{return outlookOf(projOf(closed,tf),bias,sr.res,sr.sup,price)}catch(e){return null}})(),price,tBase,htf,piv,fib,sr,rsi:r,atrPips:a/meta.pip,atrPct:a/price*100,biasLb,bias,sig:best,lot,meta,src:d.src,candleT:closed[i].t,lastT:cs[cs.length-1].t,cost:costPct(meta,cfg,price)};
 }
 function trendChip(lb,t){return`<span class="chip ${t>0?'up':(t<0?'dn':'')}">${lb}: ${t>0?'naik':(t<0?'turun':'datar')}</span>`}
 
@@ -573,6 +593,7 @@ function vdata(sym,a){
     if(si.lv<=1)return{k:'ramai',o:1,c:'warn',t:'TUNGGU JAM RAMAI',d:'Sinyal '+dir+' siap, tapi pasar sedang '+si.tx.toLowerCase()+'. Lebih baik tunggu sesi London/New York.'};
     return{k:'pasang',o:0,c:'okb',t:'PASANG SEKARANG ('+dir.toUpperCase()+')',d:'Syarat terpenuhi. Cek dulu harga Buy/Sell di Finex, pasang SL dan TP, dan coba di akun demo.'};
   }
+  if(a.near&&a.meta)return{k:'hampir',o:2.5,c:'warn',t:'HAMPIR SIAP ('+(a.near.side===1?'BELI':'JUAL')+')',d:nearText(a.near,fdec(a.meta))};
   return{k:'tunggu',o:3,c:'card',t:'TUNGGU',d:sg&&sg.reject?'Belum ada sinyal: '+sg.reject+'.':'Belum ada pola masuk.'};
 }
 function verdict(sym,a){
@@ -894,6 +915,12 @@ S.seen={};try{S.seen=JSON.parse(localStorage.getItem(LSS)||'{}')}catch(e){}
 function notifOn(){try{return localStorage.getItem(LSN)==='1'}catch(e){return false}}
 function agoTxt(ms){const m=Math.floor(ms/60000);return m<1?'baru saja':(m<60?m+' menit lalu':Math.floor(m/60)+' jam '+(m%60)+' menit lalu')}
 function beep(){try{const A=window.AudioContext||window.webkitAudioContext;if(!A)return;const c=new A(),o=c.createOscillator(),g=c.createGain();o.connect(g);g.connect(c.destination);o.frequency.value=880;g.gain.value=0.15;o.start();o.stop(c.currentTime+0.25);setTimeout(()=>{try{c.close()}catch(e){}},600)}catch(e){}}
+function alertNear(list){
+  if(!notifOn()||!list.length)return;
+  try{navigator.vibrate&&navigator.vibrate(120)}catch(e){}
+  const x=list[0];
+  try{if(window.Notification&&Notification.permission==='granted')new Notification('Hampir siap',{body:(x.n.side===1?'BELI ':'JUAL ')+x.sym+' mendekati EMA21 '+fp(x.sym,x.n.e21)+(list.length>1?' (+'+(list.length-1)+' lagi)':'')})}catch(e){}
+}
 function alertNew(list){
   if(!notifOn()||!list.length)return;
   beep();try{navigator.vibrate&&navigator.vibrate([200,100,200])}catch(e){}
@@ -910,15 +937,18 @@ function renderLive(){
   pairs().forEach(sym=>{const a=S.an[sym];if(a&&a.sig&&a.sig.ok){const c=quickChecks(sym,a);L.push({sym,a,s:a.sig,f:c.filter(x=>!x.ok).length})}});
   const fresh=[];
   L.forEach(x=>{const k=x.sym+'|'+x.a.candleT+'|'+x.s.side;x.k=k;if(!S.seen[k]){S.seen[k]=Date.now();x.isNew=true;if(S.seenInit)fresh.push(x)}});
+  const N=[];pairs().forEach(sym=>{const a=S.an[sym];if(a&&a.near&&!(a.sig&&a.sig.ok))N.push({sym,a,n:a.near})});
+  const freshN=[];N.forEach(x=>{const k=x.sym+'|'+x.a.candleT+'|n'+x.n.side;if(!S.seen[k]){S.seen[k]=Date.now();if(S.seenInit)freshN.push(x)}});
+  const nearBlk=N.length?'<div class="note" style="margin-top:8px"><b>👀 Hampir siap ('+N.length+')</b>'+N.map(x=>'<div style="margin-top:4px">'+(x.n.side===1?'BELI ':'JUAL ')+'<b>'+x.sym+'</b> · harga '+fp(x.sym,x.a.price)+' · area pantulan EMA21 '+fp(x.sym,x.n.e21)+' ('+x.n.pips.toFixed(0)+' pip)</div>').join('')+'<div style="margin-top:4px;font-size:12px">Belum ada sinyal. Tunggu candle tutup memantul dari EMA21.</div></div>':'';
   S.seenInit=true;
   try{const ks=Object.keys(S.seen);if(ks.length>60){ks.sort((a,b)=>S.seen[a]-S.seen[b]).slice(0,ks.length-60).forEach(k=>delete S.seen[k])}localStorage.setItem(LSS,JSON.stringify(S.seen))}catch(e){}
-  sb.innerHTML=L.length?L.map(x=>{
+  sb.innerHTML=(L.length?L.map(x=>{
     const buy=x.s.side===1,s=x.s;
     return '<div class="sigb '+(buy?'buy':'sell')+(x.isNew&&S.seenInit&&fresh.indexOf(x)>=0?' new':'')+'"><div class="big">🔔 '+(buy?'BELI ':'JUAL ')+x.sym+(x.f?' (hati-hati, '+x.f+' catatan)':' (siap)')+'</div>'
      +'<div class="g3"><div class="mut">Masuk<br><b>'+fp(x.sym,s.entry)+'</b></div><div class="mut">Batas rugi (SL)<br><b class="neg">'+fp(x.sym,s.sl)+'</b><br>'+s.slPips.toFixed(0)+' pip</div><div class="mut">Target (TP)<br><b class="pos">'+fp(x.sym,s.tp)+'</b><br>'+s.tpPips.toFixed(0)+' pip</div></div>'
      +'<div class="mut" style="margin-top:6px">Sinyal dari candle '+new Date(x.a.candleT).toLocaleTimeString('id-ID',{timeZone:'Asia/Jakarta',hour12:false,hour:'2-digit',minute:'2-digit'})+' WIB. Cocokkan dengan harga di Finex sebelum masuk.</div></div>';
-  }).join(''):'<div class="note">Belum ada sinyal beli atau jual saat ini. Artinya tunggu.</div>';
-  S.akt=aktifInfo();alertNew(fresh);
+  }).join(''):'<div class="note">Belum ada sinyal beli atau jual saat ini. Artinya tunggu.</div>')+nearBlk;
+  S.akt=aktifInfo();alertNew(fresh);alertNear(freshN);
   tickLive();
 }
 
