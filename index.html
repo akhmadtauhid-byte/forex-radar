@@ -158,6 +158,8 @@ footer{padding:14px;text-align:center;color:var(--mut);font-size:11px}
 </section>
 
 <section id="tab-jr">
+<div class="bar" style="margin-bottom:8px"><button class="btn" id="rpNyata">Laporan posisi nyata</button><button class="btn alt" id="rpPaper">Laporan paper</button></div>
+<div id="rpOut" class="note" style="margin-bottom:12px">Ketuk salah satu tombol untuk melihat persen menang dan rata-rata untung/rugi.</div>
 <div id="jrKpi" class="kpi"></div>
 <div class="note" id="jrDur" style="margin-top:8px"></div>
 <canvas id="jrCv"></canvas>
@@ -506,7 +508,7 @@ S.zoom=S.zoom||60;
 function miniChart(sym,o,opt){
   opt=opt||{};
   const d=opt.cs?{candles:opt.cs,tf:opt.tfKey||'5min'}:S.data[sym];if(!d||!d.candles||d.candles.length<30)return'';
-  const a0=S.an[sym],big=!!opt.big,all=d.candles,N=Math.min(opt.zoom||S.zoom||60,all.length),cs=all.slice(-N);
+  const a0=S.an[sym],big=!!opt.big,all=pxCandles(sym,d,opt),N=Math.min(opt.zoom||S.zoom||60,all.length),cs=all.slice(-N);
   const pj=opt.proj&&!opt.cs&&opt.proj.sig?opt.proj:null,FS=pj?Math.max(6,Math.round(N*0.2)):0,NT=N+FS;
   const cl=all.map(x=>x.c),e21=ema(cl,21).slice(-N),e50=ema(cl,50).slice(-N);
   let hi=-Infinity,lo=Infinity;
@@ -601,6 +603,63 @@ function verdict(sym,a){
   return '<div class="'+v.c+'" style="margin:8px 0"><b>'+v.t+'</b><br><span style="font-size:12px">'+esc(v.d)+'</span></div>';
 }
 function fdec(meta){return meta.pip<0.001?5:(meta.pip<0.05?3:2)}
+S.px=S.px||{};
+function pxGet(sym){const l=S.px[sym];return l&&Date.now()-l.at<180000?l:null}
+function pxPrice(sym,a){const l=pxGet(sym);return fp(sym,l?l.p:a.price)}
+function pxCandles(sym,d,opt){
+  const all=d.candles,l=!opt.cs&&pxGet(sym);
+  if(!l||!all.length)return all;
+  const lc=all[all.length-1];
+  return all.slice(0,-1).concat([Object.assign({},lc,{c:l.p,h:Math.max(lc.h,l.p),l:Math.min(lc.l,l.p)})]);
+}
+function chartHtml(sym,a){const s=a.sig,ok=s&&s.ok;return miniChart(sym,ok?{entry:s.entry,sl:s.sl,tp:s.tp,side:s.side,t:a.candleT}:null,{proj:a.proj,ol:a.ol})}
+function pxTutup(){const si=sesiInfo(new Date());return si.lv===0&&si.tx.indexOf('tutup')>=0}
+function pxBox(sym,a){
+  if(!a||!a.meta||pxTutup())return'';
+  const l=pxGet(sym),s=a.sig,pip=a.meta.pip;let st='';
+  if(l&&s&&s.ok){
+    const sd=s.side,p=l.p,chase=sd*(p-s.entry)/pip,atr=a.atrPips||s.slPips;
+    let c,t;
+    if(sd*(p-s.tp)>=0){c='badb';t='BATAL: harga sudah mencapai target. Jangan masuk.'}
+    else if(sd*(p-s.sl)<=0){c='badb';t='BATAL: harga sudah menyentuh stop loss. Sinyal tidak berlaku.'}
+    else if(chase>0.5*atr){c='badb';t='TERLAMBAT: harga sudah '+chase.toFixed(1)+' pip dari titik Masuk. Jangan dikejar. Boleh pasang order tertunda di titik Masuk.'}
+    else if(chase>0.25*atr){c='warn';t='HATI-HATI: harga mulai menjauh '+chase.toFixed(1)+' pip dari titik Masuk.'}
+    else if(chase<-0.7*s.slPips){c='warn';t='HATI-HATI: harga bergerak melawan sinyal, mendekati stop loss.'}
+    else{c='okb';t='MASIH LAYAK: harga '+Math.abs(chase).toFixed(1)+' pip '+(chase>0?'lebih jauh':'lebih baik')+' dari titik Masuk.'}
+    st='<div class="'+c+'" style="margin:8px 0;font-size:13px">'+esc(t)+'</div>';
+  }else if(l&&a.near){
+    st='<div class="warn" style="margin:8px 0;font-size:13px">Harga live '+Math.round(Math.abs(l.p-a.near.e21)/pip)+' pip dari EMA21 ('+fp(sym,a.near.e21)+'). Tunggu candle tutup memantul.</div>';
+  }
+  const txt=l?'Live '+fp(sym,l.p)+' · '+Math.max(0,Math.round((Date.now()-l.at)/1000))+' dtk lalu':'Harga dari server (bisa tertinggal beberapa menit)';
+  return st+'<div class="mut" style="font-size:12px;display:flex;justify-content:space-between;align-items:center;gap:8px;margin:6px 0"><span>'+txt+(S.pxErr&&!l?' · '+esc(S.pxErr):'')+'</span><button class="btn alt" data-px="'+sym+'" style="padding:4px 10px">Cek harga live</button></div>';
+}
+function pxPaint(syms){
+  syms.forEach(sym=>{
+    const a=S.an[sym];if(!a)return;
+    const p=document.querySelector('[data-pxp="'+sym+'"]');if(p)p.textContent=pxPrice(sym,a);
+    const b=document.querySelector('[data-pxb="'+sym+'"]');if(b)b.innerHTML=pxBox(sym,a);
+    const c=document.querySelector('[data-pxc="'+sym+'"]');if(c)c.innerHTML=chartHtml(sym,a);
+  });
+  const big=document.getElementById('bigch');
+  if(big&&big.dataset.sym&&syms.indexOf(big.dataset.sym)>=0)big.innerHTML=bigHtml(big.dataset.sym);
+}
+async function pxRefresh(force,only){
+  if(pxTutup())return;
+  const syms=only?[only]:pairs().filter(sym=>{const a=S.an[sym];return a&&((a.sig&&a.sig.ok)||a.near)}).slice(0,5);
+  if(!syms.length)return;
+  try{
+    const j=await api('px',{syms:syms.join(','),force:force?'1':'0'});
+    if(j.p)Object.keys(j.p).forEach(k=>{S.px[k]={p:j.p[k].p,at:Date.now()-Math.max(0,(j.now||Date.now())-j.p[k].at)}});
+    S.pxErr=j.err||'';
+  }catch(e){S.pxErr=e.message}
+  pxPaint(syms);
+}
+setInterval(()=>{if(!document.hidden)pxRefresh(false)},60000);
+document.addEventListener('click',async ev=>{
+  const b=ev.target.closest&&ev.target.closest('[data-px]');if(!b)return;
+  b.disabled=true;b.textContent='Memuat...';
+  await pxRefresh(true,b.dataset.px);
+});
 function projBox(a){
   if(!a||!a.proj||!a.meta)return'';
   const L=projText(a.proj,a.meta.pip).concat(outlookText(a.ol,a.meta.pip,fdec(a.meta)));if(!L.length)return'';
@@ -618,12 +677,12 @@ function card(sym){
   const costWarn=a.cost>0.25*a.atrPct?`<div class="rej">Biaya spread besar dibanding gerak harga (ATR ${a.atrPct.toFixed(2)}%).</div>`:'';
   return`<div class="card ${cls}">
 <div class="row"><span class="sym">${sym}</span><span class="badge ${a.biasLb[1]}">${a.biasLb[0]}</span></div>
-<div class="row" style="margin-top:4px"><span style="font-size:16px;font-weight:600">${fp(sym,a.price)}</span><span class="mut" style="font-size:12px">${a.src}</span></div>
-${verdict(sym,a)}
+<div class="row" style="margin-top:4px"><span style="font-size:16px;font-weight:600" data-pxp="${sym}">${pxPrice(sym,a)}</span><span class="mut" style="font-size:12px">${a.src}</span></div>
+${verdict(sym,a)}<div data-pxb="${sym}">${pxBox(sym,a)}</div>
 <div class="chips">${S.extra.indexOf(sym)>=0?'<span class="chip up">Pilihan otomatis dari tab Pasar</span>':''}${trendChip(cfg.tf==='15min'?'15m':cfg.tf,a.tBase)}${a.htf.map(x=>trendChip(x.lb,x.t)).join('')}<span class="chip">RSI ${a.rsi.toFixed(0)}</span><span class="chip">ATR ${a.atrPips.toFixed(0)} pip</span></div>
 ${pv?`<div class="lv"><span>R2 <b>${fp(sym,pv.R2)}</b></span><span>R1 <b>${fp(sym,pv.R1)}</b></span><span>Pivot <b>${fp(sym,pv.P)}</b></span><span>S1 <b>${fp(sym,pv.S1)}</b></span><span>S2 <b>${fp(sym,pv.S2)}</b></span><span>${a.sr.res?'Resistance dekat <b>'+fp(sym,a.sr.res)+'</b>':'&nbsp;'}</span><span>${a.sr.sup?'Support dekat <b>'+fp(sym,a.sr.sup)+'</b>':'&nbsp;'}</span></div>`:''}
 ${fb?`<div class="chips"><span class="chip">Fibonacci (${fb.up?'ayunan naik':'ayunan turun'})</span>${fb.levels.map(x=>`<span class="chip">${(x.r*100).toFixed(1)}% ${fp(sym,x.v)}</span>`).join('')}</div>`:''}
-${miniChart(sym,ok?{entry:s.entry,sl:s.sl,tp:s.tp,side:s.side,t:a.candleT}:null,{proj:a.proj,ol:a.ol})}${projBox(a)}${sigBlk}${costWarn}
+<div data-pxc="${sym}">${chartHtml(sym,a)}</div>${projBox(a)}${sigBlk}${costWarn}
 ${tvBtn(sym,'60')}${aiBtn(sym)}
 </div>`;
 }
@@ -849,6 +908,55 @@ function renderJr(){
   $('#jrOpen').innerHTML=jr.open.length?`<tr><th>Pasangan</th><th>Arah</th><th>Masuk</th><th>TP</th><th>SL</th><th>Lama</th><th>Floating</th></tr>`+jr.open.map(p=>{const d=S.data[p.sym],px=d&&d.candles&&d.src===p.src?d.candles[d.candles.length-1].c:null,fl=px?p.side*(px-p.entry)/p.entry*100:0;return`<tr><td>${p.sym}${p.auto?' ★':''}</td><td>${p.side===1?'Beli':'Jual'}</td><td>${fp(p.sym,p.entry)}</td><td>${fp(p.sym,p.tp)}</td><td>${fp(p.sym,p.sl)}</td><td>${p.openAt?dur(Date.now()-p.openAt):'-'}</td><td class="${cl(fl)}">${px?pct(fl,3):'-'}</td></tr>`}).join(''):'<tr><td class="mut">Tidak ada posisi terbuka</td></tr>';
   $('#jrClosed').innerHTML=n?`<tr><th>Waktu</th><th>Pasangan</th><th>Arah</th><th>Hasil</th><th>Lama</th><th>R</th><th>P&amp;L</th></tr>`+cs.slice(0,60).map(t=>`<tr><td>${jt(t.closeAt)}</td><td>${t.sym}${t.auto?' ★':''}</td><td>${t.side===1?'Beli':'Jual'}</td><td>${t.reason}</td><td>${t.openAt?dur(t.closeAt-t.openAt):'-'}</td><td class="${cl(t.R)}">${t.R.toFixed(2)}</td><td class="${cl(t.pnl)}">${t.pnl.toFixed(2)}</td></tr>`).join(''):'<tr><td class="mut">Belum ada riwayat</td></tr>';
 }
+function rpCalc(a){
+  const n=a.length,w=a.filter(t=>t.R>0),l=a.filter(t=>t.R<=0);
+  const sum=x=>x.reduce((u,t)=>u+t.R,0),avg=x=>x.length?sum(x)/x.length:0;
+  const gw=sum(w),gl=-sum(l);
+  return{n:n,w:w.length,l:l.length,wr:n?w.length/n:0,aw:avg(w),al:avg(l),ex:n?sum(a)/n:0,tot:sum(a),pf:gl>0?gw/gl:(gw>0?99:0),
+    be:(avg(w)>0&&avg(l)<0)?(-avg(l))/(avg(w)-avg(l)):null};
+}
+function rpGroup(a,key){
+  const m={};a.forEach(t=>{const k=key(t);(m[k]=m[k]||[]).push(t)});
+  return Object.keys(m).map(k=>Object.assign({k:k},rpCalc(m[k]))).sort((x,y)=>y.n-x.n);
+}
+function rpHtml(a,judul,ket){
+  if(!a.length)return '<b>'+judul+'</b><br>Belum ada transaksi selesai. '+ket;
+  const c=rpCalc(a),f=(x,d)=>(x>=0?'+':'')+x.toFixed(d);
+  let v;
+  if(c.n<30)v='<span class="warn" style="display:block;margin:6px 0;padding:6px">Data baru '+c.n+' transaksi. Belum cukup untuk menyimpulkan (butuh minimal 30). Anggap angka ini gambaran awal saja.</span>';
+  else if(c.ex>0.1)v='<span class="okb" style="display:block;margin:6px 0;padding:6px">Rata-rata hasil per transaksi positif ('+f(c.ex,2)+'R). Sistem terlihat menguntungkan pada data ini.</span>';
+  else if(c.ex>-0.1)v='<span class="warn" style="display:block;margin:6px 0;padding:6px">Rata-rata hasil mendekati nol ('+f(c.ex,2)+'R). Setelah spread dan biaya, sistem cenderung impas atau tipis.</span>';
+  else v='<span class="badb" style="display:block;margin:6px 0;padding:6px">Rata-rata hasil negatif ('+f(c.ex,2)+'R). Jangan tambah modal. Sebaiknya uji di demo dan evaluasi aturan.</span>';
+  const row=(k,x)=>'<tr><td>'+esc(k)+'</td><td>'+x.n+'</td><td>'+(x.wr*100).toFixed(0)+'%</td><td class="'+cl(x.ex)+'">'+f(x.ex,2)+'</td><td class="'+cl(x.tot)+'">'+f(x.tot,1)+'</td></tr>';
+  const head='<tr><th></th><th>Jml</th><th>Menang</th><th>Rata R</th><th>Total R</th></tr>';
+  const dir=rpGroup(a,t=>t.side===1?'Beli':'Jual'),sy=rpGroup(a,t=>t.sym).slice(0,8);
+  return '<b>'+judul+'</b>'+v
+   +'<table style="width:100%;font-size:13px">'
+   +'<tr><td>Transaksi selesai</td><td colspan="4"><b>'+c.n+'</b> ('+c.w+' menang, '+c.l+' rugi)</td></tr>'
+   +'<tr><td>Persen menang</td><td colspan="4"><b>'+(c.wr*100).toFixed(0)+'%</b>'+(c.be!=null?' <span class="mut">(titik impas '+(c.be*100).toFixed(0)+'%)</span>':'')+'</td></tr>'
+   +'<tr><td>Rata-rata saat menang</td><td colspan="4" class="pos"><b>'+f(c.aw,2)+'R</b></td></tr>'
+   +'<tr><td>Rata-rata saat rugi</td><td colspan="4" class="neg"><b>'+f(c.al,2)+'R</b></td></tr>'
+   +'<tr><td>Rata-rata per transaksi</td><td colspan="4" class="'+cl(c.ex)+'"><b>'+f(c.ex,2)+'R</b></td></tr>'
+   +'<tr><td>Total</td><td colspan="4" class="'+cl(c.tot)+'"><b>'+f(c.tot,1)+'R</b></td></tr>'
+   +'<tr><td>Profit factor</td><td colspan="4"><b>'+(c.pf>=99?'-':c.pf.toFixed(2))+'</b> <span class="mut">(di atas 1 = untung)</span></td></tr></table>'
+   +'<div style="margin-top:8px"><b>Per arah</b></div><table style="width:100%;font-size:13px">'+head+dir.map(x=>row(x.k,x)).join('')+'</table>'
+   +'<div style="margin-top:8px"><b>Per pasangan</b></div><table style="width:100%;font-size:13px">'+head+sy.map(x=>row(x.k,x)).join('')+'</table>'
+   +'<div class="mut" style="margin-top:8px;font-size:12px">1R = jumlah yang dipertaruhkan per transaksi (jarak masuk ke stop loss). '+ket+'</div>';
+}
+async function rpRun(kind){
+  const o=$('#rpOut');o.textContent='Menghitung...';
+  try{
+    if(kind==='paper'){
+      const a=jr.closed.filter(t=>isFinite(t.R));
+      o.innerHTML=rpHtml(a,'Laporan paper (simulasi server)','Hasil dihitung dari posisi paper di server, sudah termasuk biaya spread.');
+    }else{
+      const r=await api('real');S.ps=r;
+      const a=r.items.filter(x=>x.st==='tp'||x.st==='sl').map(x=>({sym:x.sym,side:x.side,R:x.st==='tp'?(x.rr||0):-1,t:x.t,closeAt:x.closeAt}));
+      o.innerHTML=rpHtml(a,'Laporan posisi nyata (dicatat dari Finex)','Hasil ditentukan dari sentuhan harga ke TP atau SL yang Anda catat, belum termasuk spread, swap, atau penutupan manual. Posisi yang Anda hapus dari daftar tidak ikut dihitung.');
+    }
+  }catch(e){o.innerHTML='<div class="badb">'+esc(e.message)+'</div>'}
+}
+document.addEventListener('click',ev=>{const b=ev.target.closest&&ev.target.closest('#rpNyata,#rpPaper');if(b)rpRun(b.id==='rpPaper'?'paper':'nyata')});
 function csv(){
   const h='waktu_tutup,pasangan,arah,masuk,keluar,hasil,bersih_persen,R,pnl_usd\n';
   const b=jr.closed.map(t=>[new Date(t.closeAt).toISOString(),t.sym,t.side===1?'beli':'jual',t.entry,t.exit,t.reason,t.net.toFixed(4),t.R.toFixed(3),t.pnl.toFixed(4)].join(',')).join('\n');
@@ -948,7 +1056,7 @@ function renderLive(){
      +'<div class="g3"><div class="mut">Masuk<br><b>'+fp(x.sym,s.entry)+'</b></div><div class="mut">Batas rugi (SL)<br><b class="neg">'+fp(x.sym,s.sl)+'</b><br>'+s.slPips.toFixed(0)+' pip</div><div class="mut">Target (TP)<br><b class="pos">'+fp(x.sym,s.tp)+'</b><br>'+s.tpPips.toFixed(0)+' pip</div></div>'
      +'<div class="mut" style="margin-top:6px">Sinyal dari candle '+new Date(x.a.candleT).toLocaleTimeString('id-ID',{timeZone:'Asia/Jakarta',hour12:false,hour:'2-digit',minute:'2-digit'})+' WIB. Cocokkan dengan harga di Finex sebelum masuk.</div></div>';
   }).join(''):'<div class="note">Belum ada sinyal beli atau jual saat ini. Artinya tunggu.</div>')+nearBlk;
-  S.akt=aktifInfo();alertNew(fresh);alertNear(freshN);
+  S.akt=aktifInfo();alertNew(fresh);alertNear(freshN);setTimeout(()=>{try{pxRefresh(false)}catch(e){}},1500);
   tickLive();
 }
 
