@@ -90,7 +90,10 @@ footer{padding:14px;text-align:center;color:var(--mut);font-size:11px}
 .sigb .big{font-size:15px;font-weight:700}
 .sigb .g3{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:6px}
 .live label{display:flex;gap:4px;align-items:center;margin-left:auto}
-.rk{background:#101923;border:1px solid #2a4a66;border-radius:12px;padding:10px;margin:10px 0}.rk h3{margin:0 0 6px}.rk table{width:100%;border-collapse:collapse;font-size:12px}.rk td{padding:5px 4px;border-top:1px solid #223244;vertical-align:top}.rk .pill{display:inline-block;border-radius:999px;padding:2px 8px;font-weight:700;font-size:11px;white-space:nowrap}.rk .p-pasang{background:#1f6b3d;color:#fff}.rk .p-ramai,.rk .p-hati,.rk .p-tutup{background:#8a5a14;color:#fff}.rk .p-hindari{background:#8a2a2a;color:#fff}.rk .p-tunggu{background:#2a3948;color:#cbd6e0}.rk details{margin-top:8px}.rk summary{cursor:pointer;font-weight:700}.rk ol{margin:6px 0 0 18px;padding:0;font-size:12px}
+.rk{background:#101923;border:1px solid #2a4a66;border-radius:12px;padding:10px;margin:10px 0}.rk h3{margin:0 0 6px}.rk table{width:100%;border-collapse:collapse;font-size:12px}.rk td{padding:5px 4px;border-top:1px solid #223244;vertical-align:top}.rk .pill{display:inline-block;border-radius:999px;padding:2px 8px;font-weight:700;font-size:11px;white-space:nowrap}.rk .p-pasang{background:#1f6b3d;color:#fff}.rk .p-ramai,.rk .p-hati,.rk .p-tutup{background:#8a5a14;color:#fff}.rk .p-hindari{background:#8a2a2a;color:#fff}.rk .p-tunggu{background:#2a3948;color:#cbd6e0}
+.rk .p-kunci{background:#8a2a2a;color:#fff}
+.rk .p-jam{background:#5a4313;color:#fff}
+.btn.sm{padding:6px 10px;font-size:12px}.rk details{margin-top:8px}.rk summary{cursor:pointer;font-weight:700}.rk ol{margin:6px 0 0 18px;padding:0;font-size:12px}
 </style>
 </head>
 <body>
@@ -113,7 +116,7 @@ footer{padding:14px;text-align:center;color:var(--mut);font-size:11px}
 <span class="mut" id="last"></span>
 </div>
 <div class="warn">Forex dan emas biasanya diperdagangkan dengan leverage, sehingga rugi bisa lebih besar dari modal setoran. Sistem ini alat bantu analisa, bukan jaminan untung. Pemindaian dan alarm Telegram berjalan di server tiap 15 menit; halaman ini hanya menampilkan hasilnya.</div>
-<div id="ringkas"></div><div id="live"></div><div id="sigbar"></div>
+<div class="rgbar"></div><div id="ringkas"></div><div id="live"></div><div id="sigbar"></div>
 <div id="errBar"></div>
 <div id="cfgBar"></div>
 <div id="watch"></div>
@@ -134,14 +137,14 @@ footer{padding:14px;text-align:center;color:var(--mut);font-size:11px}
 <div class="bar"><button class="btn" id="plLoad">Buat rencana hari ini</button></div>
 <div class="mut" id="plMsg"></div>
 <div class="note">Rencana order pending (Buy Stop atau Sell Stop) dari kandidat tab Pasar: level masuk di atas atau di bawah high atau low dua hari terakhir, stop loss dan target berdasarkan ATR harian, lot dari risiko di Setelan. Pasangan yang jenuh, trennya lemah, atau levelnya jauh tidak dibuatkan rencana. Ini bahan pertimbangan, bukan perintah. Batalkan order yang belum terisi saat penutupan harian.</div>
-<div id="plOut"></div>
+<div class="rgbar"></div><div id="plOut"></div>
 </section>
 
 <section id="tab-ps">
 <div class="bar"><button class="btn" id="psLoad">Muat posisi</button><button class="btn alt" id="psFresh">Perbarui harga</button></div>
 <div class="acts"><a class="btn alt" href="metatrader5://" id="openMt5">Buka MetaTrader 5</a><button class="btn alt" id="openFinex">Buka Finex</button></div>
 <div class="mut" style="margin-top:6px"><a href="#" id="finexEdit" style="color:var(--b)">Ubah tautan Finex</a></div>
-<div class="mut" id="psMsg"></div>
+<div class="rgbar"></div><div id="rgPs"></div><div class="mut" id="psMsg"></div>
 <div class="note">Posisi yang Anda catat lewat tombol "Saya masuk" di kartu sinyal atau rencana. Server memantau harganya dan mengirim Telegram bila mendekati Stop Loss atau Take Profit, menyentuh keduanya, atau sudah untung 1R. Harga diperbarui sekitar tiap 5 menit (10 sampai 15 menit bila posisi banyak, untuk menghemat kredit). Selisih kecil dengan Finex tetap wajar, untuk harga detik ini lihat Finex. Pencatatan ini hanya pemantau, tidak mengirim order ke Finex.</div>
 <div id="psOut"></div>
 </section>
@@ -589,9 +592,11 @@ function vdata(sym,a){
   const si=sesiInfo(new Date()),sg=a.sig,ok=sg&&sg.ok,dir=sg?(sg.side===1?'beli':'jual'):'';
   if(si.lv===0&&si.tx.indexOf('tutup')>=0)return{k:'tutup',o:5,c:'warn',t:'PASAR TUTUP',d:'Tidak ada yang bisa dilakukan sekarang. Pantau lagi saat pasar buka.'};
   if(ok){
-    const f=quickChecks(sym,a).filter(x=>!x.ok);
+    const f=quickChecks(sym,a).filter(x=>!x.ok),g=rgState();
+    if(g.kunci)return{k:'kunci',o:4.5,c:'badb',t:'TERKUNCI, JANGAN MASUK',d:'Ada sinyal '+dir+', tapi Anda sudah '+g.kalah+' kali kalah hari ini. Aturan Anda: berhenti sampai besok jam 07.00 WIB.'};
     if(a.cost>0.25*a.atrPct)return{k:'hindari',o:4,c:'badb',t:'HINDARI',d:'Ada sinyal, tapi biaya spread terlalu besar dibanding gerak harga.'};
     if(f.length)return{k:'hati',o:2,c:'warn',t:'TUNGGU / HATI-HATI',d:'Ada sinyal '+dir+', tapi '+f.length+' syarat belum terpenuhi: '+f.map(x=>x.bad).join('; ')+'.'};
+    if(!g.jam)return{k:'jam',o:4.2,c:'warn',t:'DI LUAR JAM MAIN',d:'Sinyal '+dir+' ada, tapi sekarang di luar jam main Anda (07.00-21.00 WIB). Sebaiknya jangan masuk.'};
     if(si.lv<=1)return{k:'ramai',o:1,c:'warn',t:'TUNGGU JAM RAMAI',d:'Sinyal '+dir+' siap, tapi pasar sedang '+si.tx.toLowerCase()+'. Lebih baik tunggu sesi London/New York.'};
     return{k:'pasang',o:0,c:'okb',t:'PASANG SEKARANG ('+dir.toUpperCase()+')',d:'Syarat terpenuhi. Cek dulu harga Buy/Sell di Finex, pasang SL dan TP, dan coba di akun demo.'};
   }
@@ -713,15 +718,14 @@ function renderQuick(){
   let h='<h3>Keputusan cepat</h3><div class="note">'+(L.length?'<b>'+ready+' siap</b>, '+(L.length-ready)+' perlu hati-hati. Hanya pasangan dengan sinyal yang ditampilkan di sini.':'Belum ada pasangan dengan sinyal saat ini. Artinya tunggu, bukan beli.')+'</div>';
   h+=L.map(x=>{
     const s=x.a.sig,sym=x.sym,f=x.fails.length,buy=s.side===1;
-    const v=f===0?['SIAP '+(buy?'BELI':'JUAL'),'okb']:(f===1?['HATI-HATI','warn']:['LEWATI','badb']);
+    const v=rgState().kunci?['TERKUNCI, JANGAN MASUK','badb']:(f===0?['SIAP '+(buy?'BELI':'JUAL'),'okb']:(f===1?['HATI-HATI','warn']:['LEWATI','badb']));
     return '<div class="card '+(buy?'buy':'sell')+'"><div class="row"><span class="sym">'+sym+'</span><span class="badge '+(buy?'buy':'sell')+'">'+(buy?'BELI':'JUAL')+'</span></div>'
      +'<div class="'+v[1]+'" style="margin:8px 0;font-weight:700">'+v[0]+(f?' ('+f+' catatan)':'')+'</div>'
      +'<div class="grid"><div class="mut">Masuk<b>'+fp(sym,s.entry)+'</b>&nbsp;</div><div class="mut">Target<b class="pos">'+fp(sym,s.tp)+'</b>'+s.tpPips.toFixed(0)+' pip</div><div class="mut">Stop loss<b class="neg">'+fp(sym,s.sl)+'</b>'+s.slPips.toFixed(0)+' pip</div></div>'
      +miniChart(sym,{entry:s.entry,sl:s.sl,tp:s.tp,side:s.side,t:x.a.candleT})
      +'<div class="chips">'+x.c.map(k=>'<span class="chip '+(k.ok?'up':'dn')+'">'+(k.ok?'✓ ':'✗ ')+esc(k.t)+'</span>').join('')+'</div>'
      +(f?'<div class="rej">'+x.fails.map(k=>esc(k.bad)).join('. ')+'.</div>':'')
-     +cpRow({sym:sym,entry:s.entry,sl:s.sl,tp:s.tp,lot:x.a.lot.lot})
-     +'<div class="acts"><button class="btn" data-real="'+(()=>{const k='r'+(++rlN);S.rl[k]={sym:sym,side:s.side,entry:s.entry,sl:s.sl,tp:s.tp,lot:x.a.lot.lot};return k})()+'">Saya masuk (catat posisi)</button></div>'
+     +enterBtn({sym:sym,side:s.side,entry:s.entry,sl:s.sl,tp:s.tp,lot:x.a.lot.lot})
      +tvBtn(sym,'60')+'</div>';
   }).join('');
   const P=S.plan&&S.plan.plans?S.plan.plans:null;
@@ -732,15 +736,13 @@ function renderQuick(){
       const buy=x.dir>0,bad=[];
       if(x.riskPct>2)bad.push('Risiko lot '+x.riskPct.toFixed(0)+'% saldo (terlalu besar untuk saldo ini)');
       if(x.rr<1.5)bad.push('R:R bersih '+x.rr.toFixed(2)+' (kurang dari 1,5)');
-      const f=bad.length,v=f===0?['SIAP PASANG '+x.type.toUpperCase(),'okb']:['HATI-HATI ('+f+' catatan)','warn'];
-      const k='r'+(++rlN);S.rl[k]={sym:x.sym,side:x.dir,entry:x.entry,sl:x.sl,tp:x.tp,lot:x.lot};
+      const f=bad.length,v=rgState().kunci?['TERKUNCI, JANGAN MASUK','badb']:(f===0?['SIAP PASANG '+x.type.toUpperCase(),'okb']:['HATI-HATI ('+f+' catatan)','warn']);
       return '<div class="card '+(buy?'buy':'sell')+'"><div class="row"><span class="sym">'+x.sym+'</span><span class="badge '+(buy?'buy':'sell')+'">'+x.type+'</span></div>'
        +'<div class="'+v[1]+'" style="margin:8px 0;font-weight:700">'+v[0]+'</div>'
        +'<div class="grid"><div class="mut">Pasang di<b>'+x.fmt.entry+'</b>&nbsp;</div><div class="mut">Target<b class="pos">'+x.fmt.tp+'</b>'+x.tpPips.toFixed(0)+' pip</div><div class="mut">Stop loss<b class="neg">'+x.fmt.sl+'</b>'+x.slPips.toFixed(0)+' pip</div></div>'
        +'<div class="chips"><span class="chip up">✓ Tidak jenuh</span><span class="chip up">✓ Tren cukup kuat (ADX '+x.adx.toFixed(0)+')</span><span class="chip up">✓ Level dekat ('+x.distPips.toFixed(0)+' pip)</span><span class="chip '+(x.rr>=1.5?'up':'dn')+'">'+(x.rr>=1.5?'✓ ':'✗ ')+'R:R '+x.rr.toFixed(1)+'</span><span class="chip '+(x.riskPct<=2?'up':'dn')+'">'+(x.riskPct<=2?'✓ ':'✗ ')+'Risiko '+x.riskPct.toFixed(1)+'%</span></div>'
        +(f?'<div class="rej">'+bad.map(esc).join('. ')+'.</div>':'')
-       +cpRow({sym:x.sym,entry:x.entry,sl:x.sl,tp:x.tp,lot:x.lot})
-       +'<div class="acts"><button class="btn" data-real="'+k+'">Saya masuk (catat posisi)</button></div>'+tvBtn(x.sym,'240')+'</div>';
+       +enterBtn({sym:x.sym,side:x.dir,entry:x.entry,sl:x.sl,tp:x.tp,lot:x.lot})+tvBtn(x.sym,'240')+'</div>';
     }).join('');
     if(wt.length){
       const tg=x=>/Jenuh|jenuh|Jauh dari/.test(x.reason)?'jenuh':(/ADX|lemah/.test(x.reason)?'tren lemah':(/melewati/.test(x.reason)?'level sudah terlewat':'level masih jauh'));
@@ -751,7 +753,7 @@ function renderQuick(){
   el.innerHTML=h;
 }
 function renderCards(){renderQuick();$('#cards').innerHTML=pairs().map(card).join('')||'<div class="note">Belum ada pasangan. Isi di Setelan.</div>'}
-function renderAll(){renderBadge();renderWatch();renderCards();renderStat();renderJr();try{renderLive()}catch(e){}try{renderRingkas()}catch(e){}$('#errBar').innerHTML=S.err?'<div class="badb">'+esc(S.err)+'</div>':''}
+function renderAll(){renderBadge();renderWatch();renderCards();renderStat();renderJr();try{renderLive()}catch(e){}try{renderRingkas()}catch(e){}try{renderRg()}catch(e){}$('#errBar').innerHTML=S.err?'<div class="badb">'+esc(S.err)+'</div>':''}
 
 // ---------- Backtest ----------
 function drawLine(cv,ys){
@@ -951,8 +953,9 @@ async function rpRun(kind){
       o.innerHTML=rpHtml(a,'Laporan paper (simulasi server)','Hasil dihitung dari posisi paper di server, sudah termasuk biaya spread.');
     }else{
       const r=await api('real');S.ps=r;
-      const a=r.items.filter(x=>x.st==='tp'||x.st==='sl').map(x=>({sym:x.sym,side:x.side,R:x.st==='tp'?(x.rr||0):-1,t:x.t,closeAt:x.closeAt}));
-      o.innerHTML=rpHtml(a,'Laporan posisi nyata (dicatat dari Finex)','Hasil ditentukan dari sentuhan harga ke TP atau SL yang Anda catat, belum termasuk spread, swap, atau penutupan manual. Posisi yang Anda hapus dari daftar tidak ikut dihitung.');
+      const cl2=r.items.filter(x=>x.st==='tp'||x.st==='sl'),a=cl2.map(x=>({sym:x.sym,side:x.side,R:x.rf!=null?x.rf:(x.st==='tp'?(x.rr||0):-1),t:x.t,closeAt:x.closeAt})),sl2=r.items.filter(x=>x.fe);
+      S.rpSlip=sl2.length?'<div class="mut" style="font-size:12px;margin-bottom:8px">Ketepatan masuk ('+sl2.length+' posisi dicatat): rata-rata selisih '+sgn(sl2.reduce((u,x)=>u+x.slip,0)/sl2.length,1)+' pip dari titik radar. TEPAT/LEBIH BAIK '+sl2.filter(x=>x.grade==='TEPAT'||x.grade==='LEBIH BAIK').length+', AGAK TERLAMBAT '+sl2.filter(x=>x.grade==='AGAK TERLAMBAT').length+', TERLAMBAT '+sl2.filter(x=>x.grade==='TERLAMBAT').length+'. Hasil R memakai harga masuk Finex bila diisi.</div>':'<div class="mut" style="font-size:12px;margin-bottom:8px">Belum ada harga masuk Finex yang dicatat, hasil memakai titik masuk radar.</div>';
+      o.innerHTML=(S.rpSlip||'')+rpHtml(a,'Laporan posisi nyata (dicatat dari Finex)','Hasil ditentukan dari sentuhan harga ke TP atau SL yang Anda catat, belum termasuk spread, swap, atau penutupan manual. Posisi yang Anda hapus dari daftar tidak ikut dihitung.');
     }
   }catch(e){o.innerHTML='<div class="badb">'+esc(e.message)+'</div>'}
 }
@@ -974,7 +977,7 @@ async function api(action,params){
   let j;
   try{const r=await fetch(API_URL+'?'+q.toString());j=await r.json()}
   catch(e){throw new Error('Tidak bisa menghubungi server ('+e.message+')')}
-  if(!j||!j.ok){if(j&&j.error)throw new Error(j.error);if(j&&j.ok===false)throw new Error('Gagal');}
+  if(!j||!j.ok){if(j&&j.error){const er=new Error(j.error);er.j=j;throw er}if(j&&j.ok===false)throw new Error('Gagal');}
   return j;
 }
 async function fetchCandles(sym,tf,size){
@@ -1162,6 +1165,7 @@ function renderRingkas(){
   else if(pasang.length)head='<b>'+pasang.length+' pasangan siap</b>: '+pasang.map(r=>r.sym+' '+(r.a.sig.side===1?'BELI':'JUAL')).join(', ')+'.'+(wait?' '+wait+' lagi perlu ditunggu atau hati-hati.':'');
   else if(wait)head='Belum ada yang siap. '+wait+' pasangan punya sinyal tapi belum memenuhi syarat. <b>Tunggu.</b>';
   else head='Belum ada sinyal di semua pasangan. <b>Tunggu, jangan paksa masuk.</b>';
+  if(rows.length&&rgState().kunci)head='<b>⛔ Terkunci hari ini.</b> Anda sudah '+rgState().kalah+' kali kalah. Jangan masuk posisi baru sampai besok jam 07.00 WIB.';
   const open=el.querySelector('details.how')?el.querySelector('details.how').open:false;
   el.innerHTML='<div class="rk"><h3>Ringkasan analisa pasar</h3>'
    +(rows.length?'<div style="margin-bottom:6px">'+esc(pasarSimpulan(rows))+'</div>':'')
@@ -1387,6 +1391,7 @@ function renderFast(){
     if(!ok)h+=chart+'<div class="mut" style="margin:8px 0">Tidak ada sinyal. '+(s&&s.reject?esc(s.reject)+'.':'')+' Tunggu.</div>';
     h+=tvBtn(sym,'5')+'</div>';
   });
+  h+=tbHtml();
   h+='<div class="acts"><button class="btn alt" id="fastRef">Perbarui sekarang</button></div>';
   el.innerHTML=h;
   const b=$('#fastRef');if(b)b.onclick=()=>loadFast(true,b);
@@ -1395,8 +1400,47 @@ async function loadFast(fresh,btn){
   if(cfg.fastOn!=='on'){renderFast();return}
   if(btn){btn.disabled=true;btn.textContent='Mengambil data...'}
   try{S.fast=await api('fast',fresh?{fresh:'1'}:{})}catch(e){S.fast={ok:false,error:e.message}}
+  await tbLoad();
   renderFast();
 }
+// ---------- Alert tembus batas (beli/jual) ----------
+S.tb=null;
+async function tbLoad(set){
+  try{S.tb=await api('tembus',set?{set:set}:{})}catch(e){S.tb={ok:false,error:e.message}}
+}
+function tbHtml(){
+  const t=S.tb;
+  let h='<div class="card"><div class="row"><span class="sym">Alert tembus batas (beli/jual)</span></div>';
+  if(!t)return h+'<div class="mut">Memuat...</div></div>';
+  if(!t.ok)return h+'<div class="note">'+(/tidak dikenal/i.test(t.error||'')?'Belum terpasang di server. Ikuti Panduan pasang (file Tembus.gs dan satu baris di Code.gs).':esc(t.error||'Gagal'))+'</div></div>';
+  h+='<div class="note" style="margin:6px 0">Telegram mengirim <b>BELI</b> saat candle tutup di atas batas atas, <b>JUAL</b> saat tutup di bawah batas bawah. Emas: rentang '+t.emasN+' menit, dicek tiap menit (data PAXG). Pasangan lain: rentang '+(t.fxN*5)+' menit, dicek tiap 5 menit. Stop loss dan target selalu ada, maksimal '+t.maks+' alert sehari. Alert hari ini: <b>'+t.n+'</b>.</div>';
+  if(!t.risk)h+='<div class="badb">Risiko.gs belum terpasang, jadi alert ditahan. Pasang aturan risiko dulu.</div>';
+  if(!t.trig)h+='<div class="warn">Pemicu tiap menit belum aktif. Di Apps Script, jalankan fungsi <b>tembusPasang</b> sekali.</div>';
+  else if(t.on&&t.window&&!t.closed&&t.at&&Date.now()-t.at>4*60000)h+='<div class="warn">Pemeriksaan terakhir '+fastAge(t.at)+'. Pemicu mungkin terhenti, cek Pemicu di Apps Script.</div>';
+  if(t.note)h+='<div class="note" style="margin:6px 0">Catatan server: '+esc(t.note)+'</div>';
+  (t.pairs||[]).forEach(sym=>{
+    const v=(t.view||{})[sym];
+    if(!v){h+='<div class="mut" style="margin:6px 0">'+esc(sym)+': belum dicek.</div>';return}
+    const ok=v.hi!=null&&isFinite(v.hi)&&isFinite(v.lo);
+    h+='<div class="mut" style="margin:6px 0"><b>'+esc(sym)+'</b> ('+(v.menit||'-')+' menit'+(v.src?', '+esc(v.src):'')+')'
+      +(ok?': batas atas <b class="pos">'+fp(sym,v.hi)+'</b> · bawah <b class="neg">'+fp(sym,v.lo)+'</b>'+(v.price?' · harga '+fp(sym,v.price):''):'')
+      +'<br>'+esc(v.why||'')+' · dicek '+fastAge(v.at)+'</div>';
+  });
+  if(t.log&&t.log.length){
+    h+='<div class="mut" style="margin:8px 0 4px"><b>Alert terakhir</b></div>';
+    t.log.slice(0,5).forEach(a=>{
+      h+='<div class="mut" style="margin:2px 0">'+new Date(a.at).toLocaleString('id-ID',{timeZone:'Asia/Jakarta',day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'})+' · <b class="'+(a.side===1?'pos':'neg')+'">'+(a.side===1?'BELI':'JUAL')+'</b> '+esc(a.sym)
+        +' masuk '+fp(a.sym,a.entry)+' · SL '+fp(a.sym,a.sl)+' · TP '+fp(a.sym,a.tp)+' · R:R '+a.rr+(a.tg?'':' (Telegram gagal)')+'</div>';
+    });
+  }
+  h+='<div class="warn">Alert ini percobaan. Harga data bisa beda dari Finex dan masuk manual pasti terlambat beberapa detik. Uji di akun demo selama dua minggu sebelum dipakai di akun real.</div>';
+  h+='<div class="acts"><button class="btn alt sm" data-tbk="'+(t.on?'off':'on')+'">'+(t.on?'Matikan alert tembus':'Nyalakan alert tembus')+'</button></div></div>';
+  return h;
+}
+document.addEventListener('click',async ev=>{
+  const b=ev.target.closest&&ev.target.closest('[data-tbk]');if(!b)return;
+  b.disabled=true;await tbLoad(b.dataset.tbk);renderFast();
+});
 
 // ---------- Watchlist ----------
 const UNI_W=['EUR/USD','GBP/USD','AUD/USD','NZD/USD','USD/JPY','USD/CHF','USD/CAD','EUR/GBP','EUR/JPY','EUR/CHF','EUR/AUD','EUR/CAD','EUR/NZD','GBP/JPY','GBP/CHF','GBP/AUD','GBP/CAD','GBP/NZD','AUD/JPY','AUD/CHF','AUD/CAD','AUD/NZD','NZD/JPY','NZD/CHF','NZD/CAD','CAD/JPY','CAD/CHF','CHF/JPY','XAU/USD'];
@@ -1517,26 +1561,92 @@ async function copyTxt(btn){
   const old=btn.textContent;btn.textContent=ok?'Tersalin: '+v:'Gagal menyalin, salin manual: '+v;
   setTimeout(()=>{btn.textContent=old},2500);
 }
+// ---------- Aturan disiplin risiko ----------
+// 1) stop loss wajib  2) rugi tidak lebih besar dari target (R:R minimal 1)  3) berhenti setelah 2 kali kalah sehari
+// plus peringatan di luar jam main 07.00-21.00 WIB dan akhir pekan
+const RG={maks:2,jm:7,js:21};S.rg=null;
+function wibDay(t){return new Date((t||Date.now())+7*3600000).toISOString().slice(0,10)}
+function rgState(){
+  const now=Date.now(),d=new Date(now),w=d.getUTCDay(),uh=d.getUTCHours(),h=new Date(now+7*3600000).getUTCHours();
+  const k=S.rg&&S.rg.d===wibDay(now)?S.rg:null;
+  return{srv:!!k,kalah:k?k.kalah:0,maks:k?k.maks:RG.maks,kunci:!!(k&&k.kunci),jam:h>=RG.jm&&h<RG.js,tutup:w===6||(w===0&&uh<22)||(w===5&&uh>=22)};
+}
+function rgRR(o){
+  const e=+o.entry,sl=+o.sl,tp=+o.tp,sd=+o.side,risk=Math.abs(e-sl),rew=(tp-e)*sd;
+  const slOk=sl>0&&e>0&&(sd===1||sd===-1)&&(e-sl)*sd>0;
+  return{slOk:slOk,rr:slOk&&risk>0?rew/risk:0};
+}
+async function riskLoad(){
+  try{S.rg=await api('riskstat')}catch(e){S.rg=null}
+  try{renderRg()}catch(e){}
+}
+function renderRg(){
+  const g=rgState();let h;
+  if(g.kunci)h='<div class="badb"><b>⛔ Terkunci hari ini.</b> Anda sudah '+g.kalah+' kali kalah. Aturan Anda: berhenti sampai besok jam 07.00 WIB. Radar boleh dipelajari, tapi jangan masuk posisi baru.</div>';
+  else{
+    const t=g.tutup?'🌙 Pasar tutup (akhir pekan). Jangan masuk.':(!g.jam?'🌙 Di luar jam main Anda (07.00-21.00 WIB). Sebaiknya jangan masuk.':'');
+    h=(t?'<div class="warn">'+t+'</div>':'')+'<div class="note" style="margin:6px 0">Aturan Anda: stop loss wajib · rugi tidak boleh lebih besar dari target · berhenti setelah '+g.maks+' kali kalah sehari. Kalah hari ini: <b>'+(g.srv?g.kalah+' dari '+g.maks:'belum terbaca dari server')+'</b>.</div>';
+  }
+  document.querySelectorAll('.rgbar').forEach(el=>{el.innerHTML=h});
+  const pk=$('#rgPs');
+  if(pk)pk.innerHTML=g.srv?'<div class="acts" style="margin-top:0"><button class="btn alt sm" data-rgk="lose">Catat kalah dari Finex</button>'+(S.rg&&S.rg.manual?'<button class="btn alt sm" data-rgk="undo">Batalkan catatan kalah terakhir</button>':'')+'</div><div class="note" style="margin:6px 0">Posisi tercatat yang kena stop loss dihitung otomatis. Pakai "Catat kalah dari Finex" bila Anda rugi di posisi yang tidak dicatat di sini, atau menutup posisi rugi sendiri.</div>':'';
+}
 S.rl={};let rlN=0;
-function enterBtn(o){const k='r'+(++rlN);S.rl[k]=o;return cpRow(o)+'<div class="acts"><button class="btn" data-real="'+k+'">Saya masuk (catat posisi)</button></div>'}
+function enterBtn(o){
+  const k='r'+(++rlN);S.rl[k]=o;
+  const g=rgState(),r=rgRR(o),late='<div class="acts"><button class="btn red sm" data-real="'+k+'">Terlanjur masuk? Catat untuk dipantau</button></div>';
+  if(!r.slOk)return '<div class="badb"><b>Jangan masuk.</b> Sinyal ini tidak punya stop loss yang jelas. Aturan Anda: stop loss wajib.</div>';
+  if(r.rr<1)return '<div class="badb"><b>Jangan masuk.</b> Rugi bila kena stop loss lebih besar dari target untung (R:R '+r.rr.toFixed(2)+'). Aturan Anda: R:R minimal 1.</div>'+late;
+  if(g.kunci)return '<div class="badb"><b>⛔ Terkunci.</b> Anda sudah '+g.kalah+' kali kalah hari ini. Aturan Anda: berhenti sampai besok jam 07.00 WIB.</div>'+late;
+  const w=g.tutup?'🌙 Pasar tutup (akhir pekan). Jangan masuk.':(!g.jam?'🌙 Di luar jam main Anda (07.00-21.00 WIB). Sebaiknya jangan masuk.':'');
+  return (w?'<div class="warn">'+w+'</div>':'')+cpRow(o)+'<div class="note" style="margin:6px 0 0">Pasang stop loss <b>'+fp(o.sym,o.sl)+'</b> di Finex bersamaan dengan order.</div><div class="acts"><button class="btn" data-real="'+k+'">Saya masuk (catat posisi)</button></div>';
+}
 async function enterReal(btn){
   const o=S.rl[btn.dataset.real];if(!o)return;
+  const g=rgState(),r=rgRR(o);
+  if(!r.slOk){alert('Sinyal ini tidak punya stop loss yang valid. Jangan masuk.');return}
+  if(!confirm('Stop loss '+fp(o.sym,o.sl)+' sudah terpasang di Finex untuk posisi ini?')){alert('Pasang stop loss di Finex dulu, baru catat posisinya. Posisi tanpa stop loss bisa menghabiskan saldo.');return}
+  const bad=[];
+  if(r.rr<1)bad.push('R:R '+r.rr.toFixed(2)+': rugi lebih besar dari target');
+  if(g.kunci)bad.push('sudah '+g.kalah+' kali kalah hari ini');
+  let paksa='';
+  if(bad.length){if(!confirm('Ini melanggar aturan Anda:\n- '+bad.join('\n- ')+'\n\nTetap catat supaya dipantau? Posisi akan ditandai melanggar aturan.'))return;paksa='1'}
   btn.disabled=true;const t0=btn.textContent;btn.textContent='Mencatat...';
   try{
-    await api('realadd',{sym:o.sym,side:o.side,entry:o.entry,sl:o.sl,tp:o.tp,lot:o.lot});
-    btn.textContent='Tercatat. Lihat di tab Posisi';S.ps=null;
+    let fe=prompt('Harga masuk yang Anda dapat di Finex (kosongkan jika belum tahu atau sama dengan radar):','');
+    fe=fe?String(fe).replace(',','.').trim():'';
+    const q={sym:o.sym,side:o.side,entry:o.entry,sl:o.sl,tp:o.tp,lot:o.lot,fe:fe,slok:'1',paksa:paksa};
+    let j;
+    try{j=await api('realadd',q)}
+    catch(e){
+      if(!(e.j&&(e.j.code==='rr'||e.j.code==='kunci'))||paksa)throw e;
+      if(!confirm(e.message+'\n\nTetap catat supaya dipantau? Posisi akan ditandai melanggar aturan.'))throw new Error('Tidak dicatat.');
+      q.paksa='1';j=await api('realadd',q);
+    }
+    btn.textContent=j&&j.langgar&&j.langgar.length?'Tercatat, ditandai melanggar aturan':'Tercatat. Lihat di tab Posisi';S.ps=null;
+    riskLoad();
   }catch(e){btn.textContent=t0;btn.disabled=false;alert(e.message)}
 }
+document.addEventListener('click',async ev=>{
+  const b=ev.target.closest&&ev.target.closest('[data-rgk]');if(!b)return;
+  if(b.dataset.rgk==='lose'&&!confirm('Catat 1 kali kalah hari ini dari Finex?'))return;
+  if(b.dataset.rgk==='undo'&&!confirm('Batalkan catatan kalah terakhir yang Anda masukkan?'))return;
+  b.disabled=true;
+  try{S.rg=await api(b.dataset.rgk==='lose'?'risklose':'riskundo')}catch(e){alert(e.message)}
+  b.disabled=false;try{renderAll()}catch(e){}renderRg();
+});
 function psCard(x){
   const buy=x.side===1,st=x.st,stTx=st==='open'?'Aktif':(st==='sl'?'Kena Stop Loss':'Kena Take Profit');
   const o={sym:x.sym,side:x.side,entry:x.entry,sl:x.sl,tp:x.tp,cur:x.cur};
   let h='<div class="card '+(buy?'buy':'sell')+'"><div class="row"><span class="sym">'+x.sym+' <span class="mut">('+x.name+')</span></span><span class="badge '+(buy?'buy':'sell')+'">'+(buy?'BELI':'JUAL')+'</span></div>';
   h+='<div class="row" style="margin-top:4px"><span class="pst">'+stTx+'</span><span class="mut" style="font-size:12px">lama '+dur((x.closeAt||Date.now())-x.t)+' · lot '+(x.lot||'-')+' · '+new Date(x.t).toLocaleString('id-ID',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})+'</span></div>';
+  if(x.langgar&&x.langgar.length)h+='<div class="badb" style="margin:6px 0">Melanggar aturan: '+x.langgar.map(esc).join(', ')+'.</div>';
   h+=ladder(o);
   if(x.cur){
     const c=x.pips>=0?'pos':'neg';
     h+='<div class="note" style="margin:6px 0 0">'+(st==='open'?'Harga sekarang ':'Harga akhir ')+'<b>'+x.f.cur+'</b>'+(x.curAt&&st==='open'?' ('+ago(x.curAt)+')':'')+' · hasil <b class="'+c+'">'+sgn(x.pips,1)+' pip ('+sgn(x.R,2)+'R)</b>'+(st==='open'?' · sisa ke SL '+x.toSl.toFixed(0)+' pip, ke TP '+x.toTp.toFixed(0)+' pip':'')+'</div>';
   }
+  h+='<div class="note" style="margin:6px 0 0">'+(x.fe?'Masuk radar <b>'+fp(x.sym,x.entry)+'</b> · di Finex <b>'+fp(x.sym,x.fe)+'</b> · selisih <b class="'+(x.slip>0.05?'neg':'pos')+'">'+sgn(x.slip,1)+' pip</b> <span class="badge '+(x.grade==='TERLAMBAT'?'sell':'buy')+'">'+x.grade+'</span>':'Ketepatan masuk belum dicatat.')+'<div style="display:flex;gap:6px;margin-top:6px"><input data-fei="'+x.id+'" inputmode="decimal" placeholder="Harga masuk di Finex" value="'+(x.fe||'')+'" style="flex:1"><button class="btn alt" data-fe="'+x.id+'">Simpan</button></div></div>';
   if(st!=='open')h+='<div class="rej">Berdasarkan harga yang terpantau, level ini tersentuh. Pastikan di Finex apakah posisi memang sudah tertutup, lalu hapus dari daftar.</div>';
   h+=aiBtn(x.sym)+(st==='open'?cpRow({sym:x.sym,entry:x.entry,sl:x.sl,tp:x.tp,lot:x.lot}):'')+tvBtn(x.sym,'60')+'<div class="acts"><button class="btn red" data-del="'+x.id+'">Hapus dari daftar</button></div></div>';
   return h;
@@ -1549,12 +1659,18 @@ async function loadReal(fresh){
     {const dn=r.items.filter(x=>x.st!=='open').map(x=>({openAt:x.t,closeAt:x.closeAt,pnl:x.st==='tp'?1:-1}));
      const aw=avgDur(dn.filter(t=>t.pnl>0)),al=avgDur(dn.filter(t=>t.pnl<0));
      S.psDur=dn.length?' Posisi selesai: '+dn.length+', rata-rata lama sampai TP '+(aw==null?'-':dur(aw))+', sampai SL '+(al==null?'-':dur(al))+'.':''}
+    riskLoad();
     $('#psMsg').textContent=(r.closed?'Pasar sedang tutup, harga tidak bergerak. ':'')+r.items.filter(x=>x.st==='open').length+' posisi aktif.'+(S.psDur||'');
   }catch(e){$('#psMsg').textContent='';$('#psOut').innerHTML='<div class="badb">'+esc(e.message)+'</div>'}
 }
 async function delReal(id){
   try{await api('realdel',{id:id});loadReal(false)}catch(e){alert(e.message)}
 }
+document.addEventListener('click',async ev=>{
+  const fb=ev.target.closest&&ev.target.closest('[data-fe]');
+  if(fb){const i=document.querySelector('[data-fei="'+fb.dataset.fe+'"]');
+    try{await api('realfe',{id:fb.dataset.fe,fe:i&&i.value?i.value.replace(',','.').trim():''});loadReal(false)}catch(e){alert(e.message)}return}
+});
 document.addEventListener('click',ev=>{
   const zb=ev.target.closest&&ev.target.closest('[data-zoom]');
   if(zb){S.zoom=+zb.dataset.zoom;try{renderCards()}catch(e){}try{renderFast()}catch(e){}return}
@@ -1650,7 +1766,8 @@ $('#stTg').onclick=async()=>{
 $('#jrCsv').onclick=csv;
 $('#jrReset').onclick=async()=>{if(confirm('Hapus semua riwayat dan posisi paper?')){try{await api('jrreset')}catch(e){S.err=e.message}await loadData()}};
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&S.timer)loadData()});
-renderForm();fillBtSym();renderAll();
+renderForm();fillBtSym();renderAll();riskLoad();
+setInterval(()=>{if(!document.hidden)riskLoad()},300000);
 loadData().then(()=>quickPlan());
 setInterval(()=>{if(!document.hidden)quickPlan()},300000);
 setInterval(()=>{const t=$('#tab-an');if(t&&t.classList.contains('on')&&!document.hidden&&cfg.fastOn==='on')loadFast(false)},60000);
