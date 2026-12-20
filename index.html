@@ -1599,7 +1599,7 @@ function ladder(o){
     let x=m<0?xe-Math.min(1.05,-m/sd)*(xe-xs):xe+Math.min(1.05,m/td)*(xt-xe);
     x=Math.max(5,Math.min(315,x));
     cur='<path d="M'+x+' 22 l-6 -9 h12 z" fill="#e8eef5"/><line x1="'+x+'" y1="22" x2="'+x+'" y2="40" stroke="#e8eef5" stroke-width="1.5"/>'
-     +'<text x="'+Math.max(30,Math.min(290,x))+'" y="10" text-anchor="middle" font-size="10" fill="#e8eef5">Sekarang '+f(o.cur)+'</text>';
+     +'<text x="'+(x<110?Math.max(4,x-6):(x>210?Math.min(316,x+6):x))+'" y="10" text-anchor="'+(x<110?'start':(x>210?'end':'middle'))+'" font-size="10" fill="#e8eef5">Sekarang '+f(o.cur)+'</text>';
   }
   const t=(x,y,a,c,s)=>'<text x="'+x+'" y="'+y+'" text-anchor="'+a+'" font-size="10" fill="'+c+'">'+s+'</text>';
   return '<svg class="lad" viewBox="0 0 320 78" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Tangga level stop loss, masuk, target">'
