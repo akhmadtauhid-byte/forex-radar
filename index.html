@@ -425,10 +425,10 @@ function nearText(n,dec){
 }
 // ==/CORE==
 
-const API_URL='GANTI_DENGAN_URL_APPS_SCRIPT';
+const API_URL='https://script.google.com/macros/s/AKfycbwpcTcOroRq8A3oywj1V99YIhX0YWKR-D5LlYwW_8N462U0DEDPaz8PhASn1dKVowmLXg/exec';
 const $=s=>document.querySelector(s);
 const LSK='forexradar.cfg.v2',LSC='forexradar.code.v2',LSB='forexradar.bt.v1';
-const DEF={tf:'1h',mode:'pullback',sides:'both',pairs:'EUR/USD,GBP/USD,USD/JPY,AUD/USD,USD/CAD,USD/CHF,XAU/USD',spreads:'',slip:0.3,tpAtr:2,slAtr:1,minScore:60,minRR:1,maxBars:24,cooldown:30,balance:100,risk:1,autoPaper:false,autoTop:3,digest:'on',moveAlert:'on',moveAtr:0.8,fastOn:'off',fastPairs:'EUR/USD,GBP/USD',fastFrom:7,fastTo:21};
+const DEF={tf:'1h',mode:'pullback',sides:'both',pairs:'EUR/USD,GBP/USD,USD/JPY,AUD/USD,USD/CAD,USD/CHF,XAU/USD',spreads:'',slip:0.3,tpAtr:2,slAtr:1,minScore:60,minRR:1,maxBars:24,cooldown:30,balance:100,risk:1,autoPaper:false,autoTop:3,digest:'on',moveAlert:'on',moveAtr:0.8,fastOn:'off',fastPairs:'EUR/USD,GBP/USD',fastFrom:7,fastTo:21,komisi:0,lotReal:0.03,untungTarget:1};
 const MODES={pullback:'Pantulan EMA21',momentum:'Momentum',donchian:'Breakout 55 candle'};
 const FIELDS=[
 ['code','Kode akses (disimpan di perangkat ini)','pw'],
@@ -453,7 +453,10 @@ const FIELDS=[
 ['fastOn','Mode cepat (data 5 menit)','sel',[['off','Tidak'],['on','Ya']]],
 ['fastPairs','Mode cepat: pasangan (maks 3, pisahkan koma)','txt'],
 ['fastFrom','Mode cepat: mulai jam (WIB, 0-23)','num'],
-['fastTo','Mode cepat: selesai jam (WIB, 1-24)','num']
+['fastTo','Mode cepat: selesai jam (WIB, 1-24)','num'],
+['lotReal','Lot yang Anda pakai di Finex (untuk hitungan untung bersih)','num'],
+['komisi','Komisi Finex per lot, pulang-pergi (USD, isi 0 jika tidak ada)','num'],
+['untungTarget','Target untung bersih untuk sinyal TUTUP (USD)','num']
 ];
 function load(k,d){try{const x=JSON.parse(localStorage.getItem(k));return x?x:d}catch(e){return d}}
 function save(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}
@@ -710,6 +713,7 @@ function quickChecks(sym,a){
     {ok:a.cost<=0.25*a.atrPct,t:'Spread wajar',bad:'Biaya spread besar'},
     {ok:dist<=0.5*a.atrPips,t:'Harga dekat Masuk',bad:'Harga sudah '+dist.toFixed(0)+' pip dari Masuk, jangan mengejar'},
     {ok:risk<=2,t:'Risiko '+risk.toFixed(1)+'%',bad:'Risiko lot '+risk.toFixed(0)+'% saldo (terlalu besar)'},
+    {ok:s.tpPips>=3*(a.meta.spread+cfg.slip),t:'Target > 3× biaya',bad:'Target hanya '+s.tpPips.toFixed(0)+' pip, kurang dari 3× biaya spread dan slip ('+(a.meta.spread+cfg.slip).toFixed(1)+' pip)'},
     {ok:!brt,t:'Bukan jam berita',bad:'Dekat jam rilis berita ekonomi besar (perkiraan '+brt+' WIB), harga bisa meloncat'}
   ];
 }
@@ -1653,6 +1657,7 @@ function psCard(x){
     h+='<div class="note" style="margin:6px 0 0">'+(st==='open'?'Harga sekarang ':'Harga akhir ')+'<b>'+x.f.cur+'</b>'+(x.curAt&&st==='open'?' ('+ago(x.curAt)+')':'')+' · hasil <b class="'+c+'">'+sgn(x.pips,1)+' pip ('+sgn(x.R,2)+'R)</b>'+(st==='open'?' · sisa ke SL '+x.toSl.toFixed(0)+' pip, ke TP '+x.toTp.toFixed(0)+' pip':'')+'</div>';
   }
   h+='<div class="note" style="margin:6px 0 0">'+(x.fe?'Masuk radar <b>'+fp(x.sym,x.entry)+'</b> · di Finex <b>'+fp(x.sym,x.fe)+'</b> · selisih <b class="'+(x.slip>0.05?'neg':'pos')+'">'+sgn(x.slip,1)+' pip</b> <span class="badge '+(x.grade==='TERLAMBAT'?'sell':'buy')+'">'+x.grade+'</span>':'Ketepatan masuk belum dicatat.')+'<div style="display:flex;gap:6px;margin-top:6px"><input data-fei="'+x.id+'" inputmode="decimal" placeholder="Harga masuk di Finex" value="'+(x.fe||'')+'" style="flex:1"><button class="btn alt" data-fe="'+x.id+'">Simpan</button></div></div>';
+  if(st==='open'&&x.netUsd!=null){const g=x.netUsd>=0;h+='<div class="'+(x.tutup?'okb':(g?'note':'warn'))+'" style="margin:6px 0 0">'+(x.tutup?'<b>SIAP TUTUP</b> · ':'')+'Untung bersih <b class="'+(g?'pos':'neg')+'">'+(g?'+':'-')+'$'+Math.abs(x.netUsd).toFixed(2)+'</b> (lot '+x.lotN+', biaya '+x.costPips.toFixed(1)+' pip'+(x.komUsd>0?' + komisi $'+x.komUsd.toFixed(2):'')+'). Titik impas '+x.beF+'. Target tutup $'+x.tgt+'.<div class="mut" style="font-size:11px">Perkiraan dari harga data, cek angka sebenarnya di Finex.</div></div>'}
   if(st!=='open')h+='<div class="rej">Berdasarkan harga yang terpantau, level ini tersentuh. Pastikan di Finex apakah posisi memang sudah tertutup, lalu hapus dari daftar.</div>';
   h+=aiBtn(x.sym)+(st==='open'?cpRow({sym:x.sym,entry:x.entry,sl:x.sl,tp:x.tp,lot:x.lot}):'')+tvBtn(x.sym,'60')+'<div class="acts"><button class="btn red" data-del="'+x.id+'">Hapus dari daftar</button></div></div>';
   return h;
