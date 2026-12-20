@@ -151,7 +151,7 @@ footer{padding:14px;text-align:center;color:var(--mut);font-size:11px}
 <select id="btSym"></select>
 <label class="f">Jumlah candle (maks 5000)</label>
 <input id="btN" type="number" value="5000">
-<div class="bar" style="margin-top:12px"><button class="btn" id="btRun">Jalankan backtest</button><button class="btn alt" id="btCmp">Bandingkan otomatis</button><button class="btn alt" id="btScalp">Uji scalping 5 menit</button></div>
+<div class="bar" style="margin-top:12px"><button class="btn" id="btRun">Jalankan backtest</button><button class="btn alt" id="btCmp">Bandingkan otomatis</button><button class="btn alt" id="btScalp">Uji scalping 5 menit</button><button class="btn alt" id="btSl">Uji SL &amp; filter</button><button class="btn alt" id="btWf">Uji walk-forward</button></div>
 <div class="mut" id="btMsg" style="margin-bottom:8px"></div>
 <div class="note">Batas gratis Twelve Data adalah 8 permintaan per menit, jadi memuat banyak pasangan memakan waktu. "Bandingkan otomatis" menguji 3 timeframe dan 3 mode untuk semua pasangan dan memerlukan sekitar 3 menit.</div>
 <div id="btOut"></div>
@@ -425,7 +425,7 @@ function nearText(n,dec){
 }
 // ==/CORE==
 
-const API_URL='https://script.google.com/macros/s/AKfycbwpcTcOroRq8A3oywj1V99YIhX0YWKR-D5LlYwW_8N462U0DEDPaz8PhASn1dKVowmLXg/exec';
+const API_URL='GANTI_DENGAN_URL_APPS_SCRIPT';
 const $=s=>document.querySelector(s);
 const LSK='forexradar.cfg.v2',LSC='forexradar.code.v2',LSB='forexradar.bt.v1';
 const DEF={tf:'1h',mode:'pullback',sides:'both',pairs:'EUR/USD,GBP/USD,USD/JPY,AUD/USD,USD/CAD,USD/CHF,XAU/USD',spreads:'',slip:0.3,tpAtr:2,slAtr:1,minScore:60,minRR:1,maxBars:24,cooldown:30,balance:100,risk:1,autoPaper:false,autoTop:3,digest:'on',moveAlert:'on',moveAtr:0.8,fastOn:'off',fastPairs:'EUR/USD,GBP/USD',fastFrom:7,fastTo:21};
@@ -688,12 +688,20 @@ ${tvBtn(sym,'60')}${aiBtn(sym)}
 }
 
 // ---------- Ringkasan keputusan cepat ----------
+// jam rilis berita besar (perkiraan, tanpa kalender): data AS 12.30/13.30 UTC, FOMC 19.00 UTC
+const BERITA_UTC=[[12,30],[13,30],[14,0],[19,0]];
+function beritaNear(d){
+  const m=d.getUTCHours()*60+d.getUTCMinutes();
+  for(const b of BERITA_UTC){const t=b[0]*60+b[1];if(Math.abs(m-t)<=30){const w=((b[0]+7)%24)*60+b[1];return String(Math.floor(w/60)).padStart(2,'0')+'.'+String(w%60).padStart(2,'0')}}
+  return '';
+}
 function quickChecks(sym,a){
   const s=a.sig,side=s.side,eq=cfg.balance+((typeof jr!=='undefined'&&jr&&jr.pnl)||0);
   const mrow=S.mk&&S.mk.res&&S.mk.res.rows?S.mk.res.rows.find(r=>r.sym===sym):null;
   const jen=(side===1&&a.rsi>70)||(side===-1&&a.rsi<30)||!!(mrow&&mrow.flags&&mrow.flags.some(f=>/Jenuh|Jauh dari EMA20/.test(f)));
   const opp=a.htf.filter(x=>x.t===-side&&/4 jam|1 hari/.test(x.lb)).map(x=>x.lb);
   const dist=Math.abs(a.price-s.entry)/a.meta.pip;
+  const brt=beritaNear(new Date());
   const risk=eq>0?a.lot.riskAt/eq*100:99;
   return [
     {ok:a.tBase===side&&!opp.length,t:'Tren searah',bad:opp.length?'Melawan tren '+opp.join(' dan '):'Tren dasar belum searah'},
@@ -701,7 +709,8 @@ function quickChecks(sym,a){
     {ok:s.rr>=1.5,t:'R:R '+s.rr.toFixed(1),bad:'R:R bersih '+s.rr.toFixed(2)+' (kurang dari 1,5)'},
     {ok:a.cost<=0.25*a.atrPct,t:'Spread wajar',bad:'Biaya spread besar'},
     {ok:dist<=0.5*a.atrPips,t:'Harga dekat Masuk',bad:'Harga sudah '+dist.toFixed(0)+' pip dari Masuk, jangan mengejar'},
-    {ok:risk<=2,t:'Risiko '+risk.toFixed(1)+'%',bad:'Risiko lot '+risk.toFixed(0)+'% saldo (terlalu besar)'}
+    {ok:risk<=2,t:'Risiko '+risk.toFixed(1)+'%',bad:'Risiko lot '+risk.toFixed(0)+'% saldo (terlalu besar)'},
+    {ok:!brt,t:'Bukan jam berita',bad:'Dekat jam rilis berita ekonomi besar (perkiraan '+brt+' WIB), harga bisa meloncat'}
   ];
 }
 function renderQuick(){
@@ -844,6 +853,109 @@ async function runCompare(){
 }
 
 
+// ---------- Uji SL dan filter ----------
+function htfTrendArr(cs,tfMin){
+  const B=240*60000,bars=[];let cur=null;
+  for(const x of cs){const b=Math.floor(x.t/B)*B;if(!cur||cur.t!==b){cur={t:b,c:x.c};bars.push(cur)}else cur.c=x.c}
+  const c=bars.map(x=>x.c),f=ema(c,10),sl=ema(c,20),tr=c.map((v,k)=>k<26?0:(v>sl[k]&&f[k]>sl[k]?1:(v<sl[k]&&f[k]<sl[k]?-1:0)));
+  const out=new Array(cs.length).fill(0);let k=-1;
+  for(let i=0;i<cs.length;i++){
+    const ct=cs[i].t+tfMin*60000;
+    while(k+1<bars.length&&bars[k+1].t+B<=ct)k++;
+    out[i]=k>=0?tr[k]:0;
+  }
+  return out;
+}
+function jamBuruk(ms){
+  const d=new Date(ms),m=d.getUTCHours()*60+d.getUTCMinutes();
+  if(d.getUTCHours()>=21)return true;
+  return BERITA_UTC.some(b=>Math.abs(m-(b[0]*60+b[1]))<=30);
+}
+function backtestX(cs,cfg,meta,flt,htf){
+  const ind=prepare(cs),trades=[],tfm=TFMIN[cfg.tf]||60;let i=60;
+  while(i<cs.length-2){
+    let best=null;
+    for(const side of sidesOf(cfg)){const sg=signalAt(ind,i,cfg,side,meta);if(sg&&sg.ok&&(!best||sg.score>best.score))best=sg}
+    if(best&&flt.htf&&htf[i]===-best.side)best=null;
+    if(best&&flt.jam&&jamBuruk(cs[i+1].t))best=null;
+    if(best){
+      const d=best.side,ei=i+1,entry=ind.o[ei],a=ind.atr[i],tp=entry+d*cfg.tpAtr*a,sl=entry-d*cfg.slAtr*a;
+      let exit=null,reason='',j=ei;
+      for(;j<cs.length&&j<=ei+cfg.maxBars;j++){
+        if(d===1?ind.l[j]<=sl:ind.h[j]>=sl){exit=sl;reason='SL';break}
+        if(d===1?ind.h[j]>=tp:ind.l[j]<=tp){exit=tp;reason='TP';break}
+      }
+      if(exit===null){j=Math.min(ei+cfg.maxBars,cs.length-1);exit=ind.c[j];reason='WAKTU'}
+      const net=d*(exit-entry)/entry*100-costPct(meta,cfg,entry);
+      trades.push({t:cs[ei].t,side:d,entry,exit,reason,net,bars:j-ei});
+      i=j+1;
+    }else i++;
+  }
+  return trades;
+}
+async function runSlTest(){
+  const list=basePairs(),n=Math.max(500,Math.min(5000,+$('#btN').value||5000)),tf=cfg.tf;
+  ['btRun','btCmp','btScalp','btSl'].forEach(i=>{const e=$('#'+i);if(e)e.disabled=true});
+  for(let k=0;k<list.length;k++){
+    $('#btMsg').textContent='Memuat '+list[k]+' ('+(k+1)+'/'+list.length+'), batas 8 permintaan per menit…';
+    try{await getHist(list[k],tf,n)}catch(e){}
+  }
+  $('#btMsg').textContent='Menghitung…';
+  await wait(30);
+  const tfm=TFMIN[tf]||60,data=[];
+  list.forEach(sym=>{const cs=S.hist[sym+'|'+tf+'|'+n];if(cs&&cs.length>=300)data.push({sym,cs,meta:pairMeta(sym,cfg),htf:htfTrendArr(cs,tfm)})});
+  const slv=[1,1.5,2],flts=[{k:'Tanpa filter',htf:0,jam:0},{k:'Tidak melawan tren 4 jam',htf:1,jam:0},{k:'Tanpa jam sepi/berita',htf:0,jam:1},{k:'Kedua filter',htf:1,jam:1}],rows=[];
+  slv.forEach(sl=>flts.forEach(f=>{
+    const c2=Object.assign({},cfg,{slAtr:sl,tpAtr:sl*2});let all=[];
+    data.forEach(d=>{const t70=d.cs[Math.floor(d.cs.length*0.7)].t,tr=backtestX(d.cs,c2,d.meta,f,d.htf);tr.forEach(t=>{t.oos=t.t>=t70});all=all.concat(tr)});
+    all.sort((a,b)=>a.t-b.t);
+    const st=stats(all),so=stats(all.filter(t=>t.oos));
+    rows.push({sl,f:f.k,st,so,pass:btPass(st,so)});
+  }));
+  const np=rows.filter(r=>r.pass).length,top=rows.slice().sort((a,b)=>b.st.sum-a.st.sum)[0];
+  const msg=!data.length?'Data belum cukup untuk diuji.':(np?np+' dari '+rows.length+' kombinasi lulus. Karena 12 kombinasi diuji sekaligus, sebagian bisa lulus karena kebetulan. Jangan memilih satu angka lalu menganggapnya pasti, lanjutkan ke paper trading.':'Tidak ada kombinasi yang lulus. Artinya mengubah SL atau memakai filter ini belum cukup untuk membuat aturan ini terbukti untung. Jangan pakai uang asli.');
+  $('#btOut').innerHTML='<div class="note">Uji '+data.length+' pasangan, timeframe '+tf+', sekitar '+n+' candle. Target selalu 2× jarak stop (R:R 2). SL 1×, 1,5×, dan 2× ATR dibandingkan, masing-masing dengan 4 pilihan filter. Spread dan slip sudah dihitung. "Akhir" = 30% data terakhir yang diuji terpisah. Filter berita memakai jam perkiraan (12.30, 13.30, 14.00, 19.00 UTC ± 30 menit), bukan kalender sebenarnya.</div><div class="'+(np?'warn':'badb')+'">'+msg+'</div><div class="tw"><table><tr><th>SL</th><th>Filter</th><th>Trx</th><th>Menang</th><th>Bersih</th><th>Akhir</th><th>PF</th><th></th></tr>'+rows.map(r=>'<tr><td>'+r.sl+'× ATR</td><td>'+r.f+'</td><td>'+r.st.n+'</td><td>'+r.st.wr.toFixed(0)+'%</td><td class="'+cl(r.st.sum)+'">'+pct(r.st.sum,1)+'</td><td class="'+cl(r.so.sum)+'">'+pct(r.so.sum,1)+'</td><td>'+r.st.pf.toFixed(2)+'</td><td>'+(r.pass?'<b class="pos">lulus</b>':'')+'</td></tr>').join('')+'</table></div>'+(top&&top.st.n?'<div class="note">Hasil bersih tertinggi: SL '+top.sl+'× ATR, '+esc(top.f)+' ('+pct(top.st.sum,1)+'). Ini hasil di data lama dan bisa kebetulan.</div>':'');
+  $('#btMsg').textContent='Selesai';
+  ['btRun','btCmp','btScalp','btSl'].forEach(i=>{const e=$('#'+i);if(e)e.disabled=false});
+}
+// ---------- Uji walk-forward ----------
+async function runWf(){
+  const list=basePairs(),n=Math.max(500,Math.min(5000,+$('#btN').value||5000)),tf=cfg.tf,K=5;
+  const ids=['btRun','btCmp','btScalp','btSl','btWf'];
+  ids.forEach(i=>{const e=$('#'+i);if(e)e.disabled=true});
+  for(let k=0;k<list.length;k++){
+    $('#btMsg').textContent='Memuat '+list[k]+' ('+(k+1)+'/'+list.length+'), batas 8 permintaan per menit…';
+    try{await getHist(list[k],tf,n)}catch(e){}
+  }
+  $('#btMsg').textContent='Menghitung…';
+  await wait(30);
+  const tfm=TFMIN[tf]||60,data=[];
+  list.forEach(sym=>{const cs=S.hist[sym+'|'+tf+'|'+n];if(cs&&cs.length>=300)data.push({sym,cs,meta:pairMeta(sym,cfg),htf:htfTrendArr(cs,tfm)})});
+  const D2=d=>new Date(d).toLocaleDateString('id-ID',{timeZone:'Asia/Jakarta',day:'2-digit',month:'short'});
+  function run(c2,flt){
+    const per=[];for(let k=0;k<K;k++)per.push([]);const pairNet=[];
+    data.forEach(d=>{
+      const t0=d.cs[0].t,t1=d.cs[d.cs.length-1].t,span=t1-t0+1,tr=backtestX(d.cs,c2,d.meta,flt,d.htf);
+      pairNet.push(tr.reduce((u,t)=>u+t.net,0));
+      tr.forEach(t=>{per[Math.min(K-1,Math.floor((t.t-t0)/span*K))].push(t)});
+    });
+    return{per:per.map(a=>stats(a.sort((x,y)=>x.t-y.t))),pairPos:pairNet.filter(x=>x>0).length,total:stats([].concat.apply([],per))};
+  }
+  const flts=[{k:'Tanpa filter',htf:0,jam:0},{k:'Filter tren 4 jam + jam berita/sepi',htf:1,jam:1}];
+  const res=flts.map(f=>Object.assign({f:f.k},run(cfg,f)));
+  const d0=data[0]?data[0].cs:null,rng=d0?(()=>{const t0=d0[0].t,sp=d0[d0.length-1].t-t0,r=[];for(let k=0;k<K;k++)r.push(D2(t0+sp*k/K)+' - '+D2(t0+sp*(k+1)/K));return r})():[];
+  const stab=r=>{const pos=r.per.filter(x=>x.n>=5&&x.sum>0).length,pf=r.per.filter(x=>x.n>=5&&x.pf>=1.1).length;return{pos,pf,ok:pos>=4&&pf>=4&&r.total.sum>0&&r.pairPos>=Math.ceil(data.length*0.6)}};
+  // kestabilan SL: tetangga di sekitar nilai Setelan, rasio TP/SL dijaga
+  const ratio=cfg.tpAtr/cfg.slAtr,nb=[0.8,1,1.2].map(m=>{const sl=+(cfg.slAtr*m).toFixed(2),c2=Object.assign({},cfg,{slAtr:sl,tpAtr:sl*ratio}),r=run(c2,flts[0]);return{sl,sum:r.total.sum,n:r.total.n,pf:r.total.pf}});
+  const nbOk=nb.every(x=>x.sum>0),nbMix=nb.some(x=>x.sum>0)&&!nbOk;
+  const tbl=r=>{const sb=stab(r);return '<div style="margin-top:10px"><b>'+esc(r.f)+'</b> <span class="'+(sb.ok?'pos':'neg')+'">'+(sb.ok?'cukup stabil':'tidak stabil')+'</span><div class="mut" style="font-size:12px">Periode positif '+sb.pos+' dari '+K+', PF ≥ 1,1 di '+sb.pf+' periode, pasangan positif '+r.pairPos+' dari '+data.length+'.</div><div class="tw"><table><tr><th>Periode</th><th>Trx</th><th>Menang</th><th>Bersih</th><th>PF</th></tr>'+r.per.map((x,k)=>'<tr><td>'+(k+1)+' <span class="mut" style="font-size:11px">'+esc(rng[k]||'')+'</span></td><td>'+x.n+'</td><td>'+x.wr.toFixed(0)+'%</td><td class="'+cl(x.sum)+'">'+pct(x.sum,1)+'</td><td>'+x.pf.toFixed(2)+'</td></tr>').join('')+'<tr><td><b>Total</b></td><td>'+r.total.n+'</td><td>'+r.total.wr.toFixed(0)+'%</td><td class="'+cl(r.total.sum)+'">'+pct(r.total.sum,1)+'</td><td>'+r.total.pf.toFixed(2)+'</td></tr></table></div></div>'};
+  const anyOk=res.some(r=>stab(r).ok);
+  const msg=!data.length?'Data belum cukup untuk diuji.':(anyOk?'Ada aturan yang cukup stabil di sebagian besar periode. Itu tanda baik, tetapi belum bukti. Lanjutkan ke paper trading ke depan (minimal 50–100 transaksi).':'Tidak ada aturan yang stabil di sebagian besar periode. Hasil total yang positif, kalau ada, kemungkinan hanya ditopang satu periode. Jangan pakai uang asli.');
+  $('#btOut').innerHTML='<div class="note">Walk-forward: data tiap pasangan dibagi '+K+' periode berurutan, aturan dari Setelan dipakai tanpa diubah-ubah ('+data.length+' pasangan, timeframe '+tf+', target '+cfg.tpAtr+'× dan stop '+cfg.slAtr+'× ATR). Aturan yang baik harus positif di hampir semua periode, bukan hanya di total. Spread dan slip dihitung.</div><div class="'+(anyOk?'warn':'badb')+'">'+msg+'</div>'+res.map(tbl).join('')
+   +'<div style="margin-top:12px"><b>Kestabilan stop loss</b><div class="mut" style="font-size:12px">Kalau hasil berubah drastis saat SL digeser sedikit, aturannya rapuh. Rasio target:stop dijaga sama.</div><div class="tw"><table><tr><th>SL</th><th>Trx</th><th>Bersih</th><th>PF</th></tr>'+nb.map(x=>'<tr><td>'+x.sl+'× ATR</td><td>'+x.n+'</td><td class="'+cl(x.sum)+'">'+pct(x.sum,1)+'</td><td>'+x.pf.toFixed(2)+'</td></tr>').join('')+'</table></div><div class="'+(nbOk?'okb':(nbMix?'warn':'badb'))+'">'+(nbOk?'Ketiga nilai SL sama-sama positif: cukup tahan terhadap pergeseran angka.':(nbMix?'Hasil berubah tanda saat SL digeser: aturan rapuh, kemungkinan kebetulan.':'Ketiganya negatif: aturan belum terbukti untung.'))+'</div></div>';
+  $('#btMsg').textContent='Selesai';
+  ids.forEach(i=>{const e=$('#'+i);if(e)e.disabled=false});
+}
 // ---------- Uji scalping 5 menit (biaya nyata) ----------
 function ramai(t){const h=new Date(t).getUTCHours();return h>=13&&h<17}
 async function runScalp(){
@@ -1636,7 +1748,7 @@ $('#mkBt').onclick=runMktBt;
 $('#btnSrv').onclick=scanServer;
 $('#auto').onchange=e=>setAuto(e.target.checked);
 $('#btRun').onclick=runBt;
-$('#btCmp').onclick=runCompare;$('#btScalp').onclick=runScalp;
+$('#btCmp').onclick=runCompare;$('#btScalp').onclick=runScalp;$('#btSl').onclick=runSlTest;$('#btWf').onclick=runWf;
 $('#autoPaper').onchange=async e=>{try{await sendCfg({autoPaper:e.target.checked});S.err=''}catch(x){S.err=x.message;e.target.checked=!e.target.checked}renderAll()};
 $('#stSave').onclick=async()=>{
   const o=readForm();$('#stMsg').textContent='Menyimpan…';
